@@ -234,3 +234,119 @@ body {
     }
   }
 }
+
+/* Initial Startup Loading Screen */
+html[data-veena-splash-done="1"] .veena-splash-overlay {
+  display: none !important;
+}
+
+html.veena-splash-lock,
+html.veena-splash-lock body {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+
+.veena-splash-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 1;
+  will-change: opacity;
+  transition: opacity 420ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.veena-splash-overlay--fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.veena-splash-logo {
+  display: block;
+  width: clamp(190px, 55vw, 228px);
+  max-width: calc(100% - 48px);
+  height: auto;
+  max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
+  object-fit: contain;
+  object-position: center;
+  transform-origin: center center;
+  will-change: transform, opacity;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  animation: veenaSplashLogoMotion 2580ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (min-width: 768px) {
+  .veena-splash-logo {
+    width: 272px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .veena-splash-logo {
+    width: 314px;
+  }
+}
+
+@media (min-width: 1440px) {
+  .veena-splash-logo {
+    width: 356px;
+  }
+}
+
+@keyframes veenaSplashLogoMotion {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  19.4% {
+    opacity: 1;
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  }
+  38.8% {
+    opacity: 1;
+    transform: scale(1.036);
+    animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  }
+  58.1% {
+    opacity: 1;
+    transform: scale(0.992);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  81.4% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .veena-splash-logo {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    will-change: auto;
+  }
+
+  .veena-splash-overlay {
+    transition-duration: 200ms;
+  }
+}

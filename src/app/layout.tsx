@@ -17,7 +17,18 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${plusJakarta.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(sessionStorage.getItem("veena_startup_splash_played")==="1"){document.documentElement.setAttribute("data-veena-splash-done","1")}}catch(e){}})()`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col bg-[#F6F8FB] text-[#102B50] selection:bg-[#E6F0FD] selection:text-[#102B50]">
         <InitialLoadingScreen />
         {children}
