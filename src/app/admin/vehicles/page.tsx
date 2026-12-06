@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ResponsiveExperience } from "@/components/layout/ResponsiveExperience";
-import { DesktopAdminVehicles } from "@/components/desktop/admin/DesktopAdminVehicles";
-import { MobileAdminVehicles } from "@/components/mobile/admin/MobileAdminVehicles";
+const DesktopAdminVehicles = dynamic(() => import("@/components/desktop/admin/DesktopAdminVehicles").then((m) => m.DesktopAdminVehicles), { ssr: false });
+const MobileAdminVehicles = dynamic(() => import("@/components/mobile/admin/MobileAdminVehicles").then((m) => m.MobileAdminVehicles), { ssr: false });
 
 export default function AdminVehiclesPage() {
   return (

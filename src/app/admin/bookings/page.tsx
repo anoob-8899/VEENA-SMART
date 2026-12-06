@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ResponsiveExperience } from "@/components/layout/ResponsiveExperience";
-import { DesktopAdminBookings } from "@/components/desktop/admin/DesktopAdminBookings";
-import { MobileAdminBookings } from "@/components/mobile/admin/MobileAdminBookings";
+const DesktopAdminBookings = dynamic(() => import("@/components/desktop/admin/DesktopAdminBookings").then((m) => m.DesktopAdminBookings), { ssr: false });
+const MobileAdminBookings = dynamic(() => import("@/components/mobile/admin/MobileAdminBookings").then((m) => m.MobileAdminBookings), { ssr: false });
 
 export default function AdminBookingsPage() {
   return (

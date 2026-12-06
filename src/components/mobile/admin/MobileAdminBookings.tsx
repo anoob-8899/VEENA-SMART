@@ -138,7 +138,7 @@ export function MobileAdminBookings() {
   const fetchAll = useCallback(async () => {
     const [bRes, sRes, iRes, vRes] = await Promise.all([
       fetch("/api/bookings"),
-      fetch("/api/admin/students"),
+      fetch("/api/admin/students?minimal=1"),
       fetch("/api/admin/instructors"),
       fetch("/api/admin/vehicles"),
     ]);
@@ -176,22 +176,24 @@ export function MobileAdminBookings() {
   }, []);
 
   const load = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
-      const res = await fetchAll();
-      setBookings(res.bookings);
-      setHPracticeCapacity(res.hPracticeCapacity);
-      setHQueueHistory(res.hQueueHistory);
-      setStudents(res.students);
-      setInstructors(res.instructors);
-      setVehicles(res.vehicles);
+      const bRes = await fetch("/api/bookings");
+      if (!bRes.ok) throw new Error("Failed to load bookings.");
+      const bJson = (await bRes.json()) as {
+        bookings: BookingRow[];
+        hPracticeCapacity?: number;
+        hQueueHistory?: QueueHistoryRow[];
+      };
+      setBookings(bJson.bookings);
+      setHPracticeCapacity(bJson.hPracticeCapacity ?? 1);
+      setHQueueHistory(bJson.hQueueHistory ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error loading operations");
     } finally {
       setLoading(false);
     }
-  }, [fetchAll]);
+  }, []);
 
   useEffect(() => {
     let active = true;

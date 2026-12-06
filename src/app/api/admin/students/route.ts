@@ -76,6 +76,7 @@ export async function GET(req: Request) {
     const sortDir = url.searchParams.get("sortDir") === "asc" ? "asc" : "desc";
     const pageParam = url.searchParams.get("page");
     const pageSizeParam = url.searchParams.get("pageSize");
+    const minimal = url.searchParams.get("minimal") === "1";
 
     const scopedInstructorId = instructorId;
 
@@ -121,6 +122,22 @@ export async function GET(req: Request) {
         ? { user: { fullName: sortDir } }
         : { registrationDate: sortDir };
 
+    if (minimal) {
+      const students = await prisma.studentProfile.findMany({
+        where,
+        select: {
+          id: true,
+          studentCode: true,
+          status: true,
+          assignedInstructorId: true,
+          user: { select: { id: true, fullName: true, email: true, phone: true } },
+          course: { select: { id: true, name: true, feeAmount: true } },
+        },
+        orderBy,
+      });
+      return NextResponse.json({ students });
+    }
+
     const isPaginated = pageParam !== null;
     const page = Math.max(1, Number(pageParam ?? "1") || 1);
     const pageSize = Math.min(100, Math.max(1, Number(pageSizeParam ?? "10") || 10));
@@ -136,7 +153,6 @@ export async function GET(req: Request) {
               fullName: true,
               email: true,
               phone: true,
-              avatarUrl: true,
               isActive: true,
             },
           },

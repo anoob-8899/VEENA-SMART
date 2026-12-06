@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, CalendarCheck, Star, Users } from "lucide-react";
 
@@ -37,10 +38,12 @@ export function InstructorCard({
     <div className="veena-card veena-card-hover p-2.5 flex flex-col">
       <div className="relative rounded-2xl overflow-hidden bg-gradient-to-b from-[#F0F5FC] to-[#EDF2FA] aspect-[4/4.4] flex flex-col justify-between border border-white/75">
         {instructor.avatarUrl ? (
-          <img
+          <Image
             src={instructor.avatarUrl}
             alt={instructor.fullName}
-            className="absolute inset-0 h-full w-full object-cover"
+            fill
+            unoptimized
+            className="object-cover"
           />
         ) : (
           <div className="flex-1 flex items-center justify-center pt-6">

@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ResponsiveExperience } from "@/components/layout/ResponsiveExperience";
-import { DesktopStudentTracking } from "@/components/desktop/student/DesktopStudentTracking";
-import { MobileStudentTracking } from "@/components/mobile/student/MobileStudentTracking";
+const DesktopStudentTracking = dynamic(() => import("@/components/desktop/student/DesktopStudentTracking").then((m) => m.DesktopStudentTracking), { ssr: false });
+const MobileStudentTracking = dynamic(() => import("@/components/mobile/student/MobileStudentTracking").then((m) => m.MobileStudentTracking), { ssr: false });
 
 export default function StudentTrackingPage() {
   return (

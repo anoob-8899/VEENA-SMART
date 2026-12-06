@@ -87,7 +87,7 @@ export function MobileAdminPayments() {
   const fetchAll = useCallback(async () => {
     const [pRes, sRes, voucherData] = await Promise.all([
       fetch("/api/payments"),
-      fetch("/api/admin/students"),
+      fetch("/api/admin/students?minimal=1"),
       fetchVouchersAndDiscounts().catch(() => ({ vouchers: [], discounts: [] })),
     ]);
     if (!pRes.ok) throw new Error("Failed to fetch payments.");
@@ -118,6 +118,22 @@ export function MobileAdminPayments() {
       setLoading(false);
     }
   }, [fetchAll]);
+
+  const refreshPayments = useCallback(async () => {
+    const pRes = await fetch("/api/payments");
+    if (pRes.ok) {
+      const json = (await pRes.json()) as { payments: PaymentRow[] };
+      setPayments(json.payments);
+    }
+  }, []);
+
+  const refreshVouchers = useCallback(async () => {
+    const voucherData = await fetchVouchersAndDiscounts().catch(() => null);
+    if (voucherData) {
+      setVouchers(voucherData.vouchers);
+      setDiscounts(voucherData.discounts);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -162,7 +178,7 @@ export function MobileAdminPayments() {
       }
       setPaymentSheetOpen(false);
       setSubmitSuccess("Payment entry recorded.");
-      await load();
+      await refreshPayments();
     } finally {
       setSaving(false);
     }
@@ -196,7 +212,7 @@ export function MobileAdminPayments() {
         validUntil: "",
       });
       setSubmitSuccess("Voucher created.");
-      await load();
+      await refreshVouchers();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Unable to create voucher.");
     } finally {
@@ -210,7 +226,7 @@ export function MobileAdminPayments() {
     try {
       await toggleVoucherActive(v.id, !v.isActive);
       setSubmitSuccess(`Voucher ${v.code} ${!v.isActive ? "activated" : "deactivated"}.`);
-      await load();
+      await refreshVouchers();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Unable to toggle voucher.");
     }
@@ -236,7 +252,7 @@ export function MobileAdminPayments() {
         discountAmount: 500,
       });
       setSubmitSuccess("Discount applied to student fee balance.");
-      await load();
+      await refreshVouchers();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Unable to apply discount.");
     } finally {

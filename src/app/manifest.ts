@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       {
         src: "/images/veena-logo.png",
-        sizes: "512x512",
+        sizes: "256x263",
         type: "image/png",
       },
     ],

@@ -170,6 +170,7 @@ export function DesktopAdminOverview() {
         <div className="flex items-center gap-2.5">
           <Link
             href="/admin/settings"
+            prefetch={false}
             className="h-10 w-10 rounded-full veena-btn-secondary flex items-center justify-center text-[#102B50] hover:text-[#1E5BB8]"
             title="Console Settings"
           >
@@ -177,6 +178,7 @@ export function DesktopAdminOverview() {
           </Link>
           <Link
             href="/admin/bookings"
+            prefetch={false}
             className="inline-flex items-center gap-2 px-5 py-2.5 veena-btn-primary !rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4" />
@@ -191,6 +193,7 @@ export function DesktopAdminOverview() {
           <Link
             key={tab.href}
             href={tab.href}
+            prefetch={false}
             className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition ${
               idx === 0
                 ? "bg-[#1E5BB8] text-white shadow-xs"
@@ -204,7 +207,7 @@ export function DesktopAdminOverview() {
 
       {/* Operational KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Link href="/admin/students" className="veena-card veena-card-hover p-4 flex flex-col justify-between gap-2">
+        <Link href="/admin/students" prefetch={false} className="veena-card veena-card-hover p-4 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#4E607A]">Student Pipeline</span>
             <Users className="h-4 w-4 text-[#1E5BB8]" />
@@ -223,7 +226,7 @@ export function DesktopAdminOverview() {
           </div>
         </Link>
 
-        <Link href="/admin/vehicles" className="veena-card veena-card-hover p-4 flex flex-col justify-between gap-2">
+        <Link href="/admin/vehicles" prefetch={false} className="veena-card veena-card-hover p-4 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#4E607A]">Fleet Assignment</span>
             <Car className="h-4 w-4 text-[#1E5BB8]" />
@@ -237,7 +240,7 @@ export function DesktopAdminOverview() {
           </p>
         </Link>
 
-        <Link href="/admin/instructors" className="veena-card veena-card-hover p-4 flex flex-col justify-between gap-2">
+        <Link href="/admin/instructors" prefetch={false} className="veena-card veena-card-hover p-4 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#4E607A]">Instructor Availability</span>
             <UserCheck className="h-4 w-4 text-[#1E5BB8]" />

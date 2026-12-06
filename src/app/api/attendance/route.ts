@@ -24,25 +24,24 @@ export async function GET(req: Request) {
 
     let scope: Record<string, unknown> = {};
     if (session.role === "INSTRUCTOR") {
-      const inst = await prisma.instructorProfile.findUnique({ where: { userId: session.userId } });
-      if (!inst) return NextResponse.json({ records: [] });
+      const instId = session.instructorProfile?.id;
+      if (!instId) return NextResponse.json({ records: [] });
       if (studentId) {
         const stu = await prisma.studentProfile.findUnique({
           where: { id: studentId },
           select: { assignedInstructorId: true },
         });
-        if (!stu || stu.assignedInstructorId !== inst.id) {
+        if (!stu || stu.assignedInstructorId !== instId) {
           return NextResponse.json(
             { error: "You can only view attendance for your assigned students." },
             { status: 403 }
           );
         }
       }
-      scope = { instructorId: inst.id };
+      scope = { instructorId: instId };
     } else if (session.role === "STUDENT") {
-      const stu = await prisma.studentProfile.findUnique({ where: { userId: session.userId } });
-      if (!stu) return NextResponse.json({ records: [] });
-      scope = { studentId: stu.id };
+      if (!session.studentProfile?.id) return NextResponse.json({ records: [] });
+      scope = { studentId: session.studentProfile.id };
     }
 
     const records = await prisma.attendanceRecord.findMany({

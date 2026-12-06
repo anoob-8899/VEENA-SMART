@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ResponsiveExperience } from "@/components/layout/ResponsiveExperience";
-import { DesktopInstructorStudents } from "@/components/desktop/instructor/DesktopInstructorStudents";
-import { MobileInstructorStudents } from "@/components/mobile/instructor/MobileInstructorStudents";
+const DesktopInstructorStudents = dynamic(() => import("@/components/desktop/instructor/DesktopInstructorStudents").then((m) => m.DesktopInstructorStudents), { ssr: false });
+const MobileInstructorStudents = dynamic(() => import("@/components/mobile/instructor/MobileInstructorStudents").then((m) => m.MobileInstructorStudents), { ssr: false });
 
 export default function InstructorStudentsPage() {
   return (

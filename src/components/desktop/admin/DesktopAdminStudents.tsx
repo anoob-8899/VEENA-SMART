@@ -90,6 +90,8 @@ export function DesktopAdminStudents() {
 
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [busyStudentId, setBusyStudentId] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState(false);
   const [newStudent, setNewStudent] = useState({
     fullName: "",
     email: "",
@@ -137,6 +139,16 @@ export function DesktopAdminStudents() {
     }
   }, [fetchStudentsData]);
 
+  const refreshStudents = useCallback(async () => {
+    try {
+      const data = await fetchStudentsData();
+      setStudents(data.students);
+      if (data.pagination) setPagination(data.pagination);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Error refreshing students");
+    }
+  }, [fetchStudentsData]);
+
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -179,36 +191,46 @@ export function DesktopAdminStudents() {
 
   async function approveStudent(id: string) {
     setActionError(null);
-    const res = await fetch(`/api/admin/students/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "APPROVE" }),
-    });
-    if (!res.ok) {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-      setActionError(errJson.error ?? "Failed to approve student.");
-      return;
+    setBusyStudentId(id);
+    try {
+      const res = await fetch(`/api/admin/students/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "APPROVE" }),
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(errJson.error ?? "Failed to approve student.");
+        return;
+      }
+      await refreshStudents();
+    } finally {
+      setBusyStudentId(null);
     }
-    loadStudents();
   }
 
   async function submitReject(e: React.FormEvent) {
     e.preventDefault();
     if (!rejectTarget) return;
     setActionError(null);
-    const res = await fetch(`/api/admin/students/${rejectTarget.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "REJECT", rejectedReason: rejectReason }),
-    });
-    if (!res.ok) {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-      setActionError(errJson.error ?? "Failed to reject student.");
-      return;
+    setRejecting(true);
+    try {
+      const res = await fetch(`/api/admin/students/${rejectTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "REJECT", rejectedReason: rejectReason }),
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(errJson.error ?? "Failed to reject student.");
+        return;
+      }
+      setRejectTarget(null);
+      setRejectReason("");
+      await refreshStudents();
+    } finally {
+      setRejecting(false);
     }
-    setRejectTarget(null);
-    setRejectReason("");
-    loadStudents();
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -262,7 +284,7 @@ export function DesktopAdminStudents() {
         courseId: "",
         assignedInstructorId: "",
       });
-      loadStudents();
+      refreshStudents();
     } finally {
       setCreating(false);
     }
@@ -541,9 +563,10 @@ export function DesktopAdminStudents() {
             />
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-[#C84B47] text-white text-xs font-semibold hover:bg-[#B83B37] transition"
+              disabled={rejecting}
+              className="px-4 py-2 rounded-xl bg-[#C84B47] text-white text-xs font-semibold hover:bg-[#B83B37] disabled:opacity-60 transition"
             >
-              Confirm Rejection
+              {rejecting ? "Rejecting..." : "Confirm Rejection"}
             </button>
           </div>
         </form>
@@ -777,19 +800,21 @@ export function DesktopAdminStudents() {
                           <>
                             <button
                               type="button"
+                              disabled={busyStudentId === stu.id}
                               onClick={() => approveStudent(stu.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#E6F0FD] text-[#102B50] text-xs font-semibold hover:bg-[#1E5BB8] hover:text-white transition"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#E6F0FD] text-[#102B50] text-xs font-semibold hover:bg-[#1E5BB8] hover:text-white disabled:opacity-60 transition"
                             >
                               <Check className="h-3.5 w-3.5" />
-                              Approve
+                              {busyStudentId === stu.id ? "Approving..." : "Approve"}
                             </button>
                             <button
                               type="button"
+                              disabled={busyStudentId === stu.id}
                               onClick={() => {
                                 setRejectTarget({ id: stu.id, name: stu.user.fullName });
                                 setRejectReason("");
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-red-50/90 text-[#C84B47] text-xs font-semibold hover:bg-red-100 transition"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-red-50/90 text-[#C84B47] text-xs font-semibold hover:bg-red-100 disabled:opacity-60 transition"
                             >
                               <X className="h-3.5 w-3.5" />
                               Reject
