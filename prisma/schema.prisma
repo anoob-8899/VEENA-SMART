@@ -123,27 +123,37 @@ enum TrackerStatus {
   MAINTENANCE
 }
 
-model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  phone        String
-  passwordHash String
-  fullName     String
-  role         Role
-  avatarUrl    String?
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+enum DocumentCategory {
+  LEARNER_LICENCE
+  DRIVING_LICENCE
+  INSTRUCTOR_LICENCE
+  OTHER
+}
 
-  studentProfile    StudentProfile?
-  instructorProfile InstructorProfile?
-  notifications     Notification[]
-  auditLogs         AuditLog[]
-  recordedPayments  PaymentRecord[]
-  markedAttendance    AttendanceRecord[] @relation("MarkedBy")
-  correctedAttendance AttendanceRecord[] @relation("CorrectedBy")
-  appliedDiscounts    DiscountRecord[]   @relation("DiscountAppliedBy")
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  phone          String
+  passwordHash   String
+  fullName       String
+  role           Role
+  avatarUrl      String?
+  avatarPublicId String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  studentProfile      StudentProfile?
+  instructorProfile   InstructorProfile?
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  recordedPayments    PaymentRecord[]
+  markedAttendance    AttendanceRecord[]  @relation("MarkedBy")
+  correctedAttendance AttendanceRecord[]  @relation("CorrectedBy")
+  appliedDiscounts    DiscountRecord[]    @relation("DiscountAppliedBy")
   vehicleAssignments  VehicleAssignment[] @relation("VehicleAssignedBy")
+  documents           Document[]          @relation("DocumentOwner")
+  uploadedDocuments   Document[]          @relation("DocumentUploadedBy")
 }
 
 model Course {
@@ -192,11 +202,11 @@ model InstructorProfile {
 }
 
 model StudentProfile {
-  id                   String        @id @default(cuid())
-  userId               String        @unique
-  user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  studentCode          String        @unique
-  status               StudentStatus @default(PENDING)
+  id                   String             @id @default(cuid())
+  userId               String             @unique
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentCode          String             @unique
+  status               StudentStatus      @default(PENDING)
   address              String?
   dateOfBirth          DateTime?
   emergencyContact     String?
@@ -205,16 +215,16 @@ model StudentProfile {
   drivingLicenceNumber String?
   drivingLicenceExpiry DateTime?
   courseId             String?
-  course               Course?       @relation(fields: [courseId], references: [id])
+  course               Course?            @relation(fields: [courseId], references: [id])
   assignedInstructorId String?
   assignedInstructor   InstructorProfile? @relation(fields: [assignedInstructorId], references: [id])
-  registrationDate     DateTime      @default(now())
+  registrationDate     DateTime           @default(now())
   approvedAt           DateTime?
   approvedById         String?
   rejectedReason       String?
   notes                String?
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
 
   bookings          Booking[]
   attendanceRecords AttendanceRecord[]
@@ -242,11 +252,11 @@ model Vehicle {
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
-  locations          VehicleLocation[]
-  bookings           Booking[]
-  practiceSessions   PracticeSession[]
-  assignments        VehicleAssignment[]
-  tracker            VehicleTracker?
+  locations        VehicleLocation[]
+  bookings         Booking[]
+  practiceSessions PracticeSession[]
+  assignments      VehicleAssignment[]
+  tracker          VehicleTracker?
 }
 
 model VehicleLocation {
@@ -266,37 +276,37 @@ model VehicleLocation {
 }
 
 model Booking {
-  id                String             @id @default(cuid())
-  bookingCode       String             @unique
-  studentId         String
-  student           StudentProfile     @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  instructorId      String
-  instructor        InstructorProfile  @relation(fields: [instructorId], references: [id])
-  vehicleId         String?
-  vehicle           Vehicle?           @relation(fields: [vehicleId], references: [id])
-  practiceTypeId    String?
-  practiceType      PracticeType?      @relation(fields: [practiceTypeId], references: [id])
-  practiceSessionId String?
-  practiceSession   PracticeSession?   @relation(fields: [practiceSessionId], references: [id])
-  sessionType       SessionType
-  scheduledDate     DateTime
-  startTime         String
-  endTime           String
-  status            BookingStatus      @default(PENDING)
-  dailyStatus       DailySessionStatus @default(SCHEDULED)
+  id                   String             @id @default(cuid())
+  bookingCode          String             @unique
+  studentId            String
+  student              StudentProfile     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  instructorId         String
+  instructor           InstructorProfile  @relation(fields: [instructorId], references: [id])
+  vehicleId            String?
+  vehicle              Vehicle?           @relation(fields: [vehicleId], references: [id])
+  practiceTypeId       String?
+  practiceType         PracticeType?      @relation(fields: [practiceTypeId], references: [id])
+  practiceSessionId    String?
+  practiceSession      PracticeSession?   @relation(fields: [practiceSessionId], references: [id])
+  sessionType          SessionType
+  scheduledDate        DateTime
+  startTime            String
+  endTime              String
+  status               BookingStatus      @default(PENDING)
+  dailyStatus          DailySessionStatus @default(SCHEDULED)
   dailyStatusUpdatedAt DateTime?
-  dailyStatusNote   String?
-  queuePosition     Int?
-  rescheduledFromDate DateTime?
-  rescheduledFromTime String?
-  notes             String?
-  cancelledReason   String?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  dailyStatusNote      String?
+  queuePosition        Int?
+  rescheduledFromDate  DateTime?
+  rescheduledFromTime  String?
+  notes                String?
+  cancelledReason      String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
 
-  attendance      AttendanceRecord?
-  review          InstructorReview?
-  queueEntry      BookingQueue?
+  attendance AttendanceRecord?
+  review     InstructorReview?
+  queueEntry BookingQueue?
 
   @@index([scheduledDate, sessionType, status])
   @@index([studentId, status])
@@ -305,36 +315,36 @@ model Booking {
 }
 
 model AttendanceRecord {
-  id              String             @id @default(cuid())
-  bookingId       String?            @unique
-  booking         Booking?           @relation(fields: [bookingId], references: [id])
+  id              String            @id @default(cuid())
+  bookingId       String?           @unique
+  booking         Booking?          @relation(fields: [bookingId], references: [id])
   studentId       String
-  student         StudentProfile     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student         StudentProfile    @relation(fields: [studentId], references: [id], onDelete: Cascade)
   instructorId    String
-  instructor      InstructorProfile  @relation(fields: [instructorId], references: [id])
+  instructor      InstructorProfile @relation(fields: [instructorId], references: [id])
   date            DateTime
   status          AttendanceStatus
   acknowledgement String?
   markedById      String
-  markedBy        User               @relation("MarkedBy", fields: [markedById], references: [id])
+  markedBy        User              @relation("MarkedBy", fields: [markedById], references: [id])
   correctionNote  String?
   correctedById   String?
-  correctedBy     User?              @relation("CorrectedBy", fields: [correctedById], references: [id])
+  correctedBy     User?             @relation("CorrectedBy", fields: [correctedById], references: [id])
   correctedAt     DateTime?
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   @@index([date, instructorId])
 }
 
 model TrainingCategoryConfig {
-  id          String            @id @default(cuid())
-  name        String            @unique
+  id          String   @id @default(cuid())
+  name        String   @unique
   description String?
-  sortOrder   Int               @default(0)
-  isActive    Boolean           @default(true)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   progressRecords StudentProgress[]
 }
@@ -373,7 +383,7 @@ model PaymentRecord {
   parentPaymentId String?
   createdAt       DateTime       @default(now())
 
-  discounts       DiscountRecord[]
+  discounts DiscountRecord[]
 
   @@index([studentId, paymentDate])
 }
@@ -434,41 +444,41 @@ model SchoolSetting {
 }
 
 model PracticeType {
-  id                     String            @id @default(cuid())
-  code                   String            @unique
+  id                     String      @id @default(cuid())
+  code                   String      @unique
   name                   String
-  sessionType            SessionType       @unique
+  sessionType            SessionType @unique
   description            String?
-  defaultDurationMinutes Int               @default(45)
-  maxCapacity            Int               @default(1)
-  isActive               Boolean           @default(true)
-  createdAt              DateTime          @default(now())
-  updatedAt              DateTime          @updatedAt
+  defaultDurationMinutes Int         @default(45)
+  maxCapacity            Int         @default(1)
+  isActive               Boolean     @default(true)
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
 
-  sessions               PracticeSession[]
-  bookings               Booking[]
-  queueEntries           BookingQueue[]
+  sessions     PracticeSession[]
+  bookings     Booking[]
+  queueEntries BookingQueue[]
 }
 
 model PracticeSession {
-  id             String             @id @default(cuid())
-  sessionCode    String             @unique
+  id             String            @id @default(cuid())
+  sessionCode    String            @unique
   practiceTypeId String
-  practiceType   PracticeType       @relation(fields: [practiceTypeId], references: [id])
+  practiceType   PracticeType      @relation(fields: [practiceTypeId], references: [id])
   instructorId   String
-  instructor     InstructorProfile  @relation(fields: [instructorId], references: [id])
+  instructor     InstructorProfile @relation(fields: [instructorId], references: [id])
   vehicleId      String?
-  vehicle        Vehicle?           @relation(fields: [vehicleId], references: [id])
+  vehicle        Vehicle?          @relation(fields: [vehicleId], references: [id])
   scheduledDate  DateTime
   startTime      String
   endTime        String
-  capacity       Int                @default(1)
-  status         BookingStatus      @default(CONFIRMED)
+  capacity       Int               @default(1)
+  status         BookingStatus     @default(CONFIRMED)
   notes          String?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
-  bookings       Booking[]
+  bookings Booking[]
 
   @@index([scheduledDate, practiceTypeId])
   @@index([instructorId, scheduledDate])
@@ -494,22 +504,22 @@ model BookingQueue {
 }
 
 model Voucher {
-  id            String           @id @default(cuid())
-  code          String           @unique
+  id            String       @id @default(cuid())
+  code          String       @unique
   title         String
   description   String?
   discountType  DiscountType
   discountValue Int
-  minCourseFee  Int              @default(0)
+  minCourseFee  Int          @default(0)
   maxUses       Int?
-  usedCount     Int              @default(0)
-  validFrom     DateTime         @default(now())
+  usedCount     Int          @default(0)
+  validFrom     DateTime     @default(now())
   validUntil    DateTime?
-  isActive      Boolean          @default(true)
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
-  redemptions   DiscountRecord[]
+  redemptions DiscountRecord[]
 
   @@index([code, isActive])
 }
@@ -564,4 +574,24 @@ model VehicleTracker {
   notes           String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
+}
+
+model Document {
+  id               String           @id @default(cuid())
+  ownerId          String
+  owner            User             @relation("DocumentOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  uploadedById     String
+  uploadedBy       User             @relation("DocumentUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+  category         DocumentCategory
+  publicId         String           @unique
+  resourceType     String
+  format           String?
+  bytes            Int
+  originalFilename String
+  isPrivate        Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([ownerId, category])
+  @@index([uploadedById])
 }
