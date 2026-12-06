@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
+import { buildStudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 export async function GET(req: Request) {
   try {
@@ -34,9 +35,14 @@ export async function GET(req: Request) {
         id: true,
         studentCode: true,
         status: true,
+        approvedAt: true,
+        address: true,
         registrationDate: true,
         learnerLicenceNumber: true,
         drivingLicenceNumber: true,
+        twoWheelerTestDate: true,
+        fourWheelerTestDate: true,
+        drivingTestLocation: true,
         user: {
           select: {
             id: true,
@@ -52,15 +58,38 @@ export async function GET(req: Request) {
             id: true,
             name: true,
             code: true,
+            vehicleCategory: true,
             hPracticeSessions: true,
             roadPracticeSessions: true,
+          },
+        },
+        bookings: {
+          select: {
+            sessionType: true,
+            scheduledDate: true,
+            status: true,
+            dailyStatus: true,
           },
         },
       },
       orderBy: { registrationDate: "desc" },
     });
 
-    return NextResponse.json({ students });
+    const enrichedStudents = students.map(({ bookings, ...stu }) => ({
+      ...stu,
+      profileCard: buildStudentProfileCardData({
+        id: stu.id,
+        fullName: stu.user.fullName,
+        avatarUrl: stu.user.avatarUrl,
+        address: stu.address,
+        course: stu.course,
+        bookings,
+        twoWheelerTestDate: stu.twoWheelerTestDate,
+        fourWheelerTestDate: stu.fourWheelerTestDate,
+      }),
+    }));
+
+    return NextResponse.json({ students: enrichedStudents });
   } catch (err) {
     return handleApiError(err);
   }

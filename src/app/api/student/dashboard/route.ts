@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
+import { buildStudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 export async function GET(req: Request) {
   try {
@@ -247,6 +248,17 @@ export async function GET(req: Request) {
         : null,
     }));
 
+    const profileCard = buildStudentProfileCardData({
+      id: studentCore.id,
+      fullName: studentCore.user.fullName,
+      avatarUrl: studentCore.user.avatarUrl,
+      address: studentCore.address,
+      course: studentCore.course,
+      bookings: bookingRows,
+      twoWheelerTestDate: studentCore.twoWheelerTestDate,
+      fourWheelerTestDate: studentCore.fourWheelerTestDate,
+    });
+
     const student = {
       ...studentCore,
       assignedInstructor,
@@ -256,6 +268,7 @@ export async function GET(req: Request) {
       payments,
       discounts,
       reviews: studentReviews,
+      profileCard,
     };
 
     const settingsMap = Object.fromEntries(settings.map((s) => [s.key, s.value]));

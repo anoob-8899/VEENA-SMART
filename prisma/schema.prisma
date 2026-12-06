@@ -130,6 +130,33 @@ enum DocumentCategory {
   OTHER
 }
 
+enum InstructorActivityType {
+  FOUR_WHEELER_ROAD_PRACTICE
+  TWO_WHEELER_ROAD_PRACTICE
+  H_GROUND_PRACTICE
+  H_TEST_ASSISTANCE
+  TWO_WHEELER_GROUND_PRACTICE
+  DRIVING_TEST_ASSISTANCE
+  STUDENT_TRAINING_SESSION
+  OTHER_DUTY
+}
+
+enum DutyTaskStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum HGroundQueueStatus {
+  EXPECTED
+  ARRIVED
+  WAITING
+  PRACTISING
+  COMPLETED
+  ABSENT
+}
+
 model User {
   id                 String    @id @default(cuid())
   email              String    @unique
@@ -220,6 +247,9 @@ model StudentProfile {
   learnerLicenceExpiry DateTime?
   drivingLicenceNumber String?
   drivingLicenceExpiry DateTime?
+  twoWheelerTestDate   DateTime?
+  fourWheelerTestDate  DateTime?
+  drivingTestLocation  String?
   courseId             String?
   course               Course?            @relation(fields: [courseId], references: [id])
   assignedInstructorId String?
@@ -232,13 +262,14 @@ model StudentProfile {
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
-  bookings          Booking[]
-  attendanceRecords AttendanceRecord[]
-  progressRecords   StudentProgress[]
-  payments          PaymentRecord[]
-  reviews           InstructorReview[]
-  bookingQueues     BookingQueue[]
-  discounts         DiscountRecord[]
+  bookings                Booking[]
+  attendanceRecords       AttendanceRecord[]
+  progressRecords         StudentProgress[]
+  payments                PaymentRecord[]
+  reviews                 InstructorReview[]
+  bookingQueues           BookingQueue[]
+  discounts               DiscountRecord[]
+  practiceSessionStudents PracticeSessionStudent[]
 }
 
 model Vehicle {
@@ -310,6 +341,10 @@ model Booking {
   rescheduledFromDate  DateTime?
   rescheduledFromTime  String?
   notes                String?
+  location             String?
+  completedAt          DateTime?
+  hQueueStatus         HGroundQueueStatus?
+  actualArrivalAt      DateTime?
   cancelledReason      String?
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
@@ -480,27 +515,54 @@ model PracticeType {
 }
 
 model PracticeSession {
-  id             String            @id @default(cuid())
-  sessionCode    String            @unique
-  practiceTypeId String
-  practiceType   PracticeType      @relation(fields: [practiceTypeId], references: [id])
-  instructorId   String
-  instructor     InstructorProfile @relation(fields: [instructorId], references: [id])
-  vehicleId      String?
-  vehicle        Vehicle?          @relation(fields: [vehicleId], references: [id])
-  scheduledDate  DateTime
-  startTime      String
-  endTime        String
-  capacity       Int               @default(1)
-  status         BookingStatus     @default(CONFIRMED)
-  notes          String?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  id                String                  @id @default(cuid())
+  sessionCode       String                  @unique
+  practiceTypeId    String?
+  practiceType      PracticeType?           @relation(fields: [practiceTypeId], references: [id])
+  instructorId      String
+  instructor        InstructorProfile       @relation(fields: [instructorId], references: [id])
+  vehicleId         String?
+  vehicle           Vehicle?                @relation(fields: [vehicleId], references: [id])
+  scheduledDate     DateTime
+  startTime         String
+  endTime           String
+  capacity          Int                     @default(1)
+  status            BookingStatus           @default(CONFIRMED)
+  isOperationalDuty Boolean                 @default(false)
+  activityType      InstructorActivityType?
+  title             String?
+  location          String?
+  taskStatus        DutyTaskStatus          @default(SCHEDULED)
+  completedAt       DateTime?
+  notes             String?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
 
-  bookings Booking[]
+  bookings     Booking[]
+  dutyStudents PracticeSessionStudent[]
 
   @@index([scheduledDate, practiceTypeId])
   @@index([instructorId, scheduledDate])
+  @@index([instructorId, scheduledDate, isOperationalDuty])
+}
+
+model PracticeSessionStudent {
+  id                String             @id @default(cuid())
+  practiceSessionId String
+  practiceSession   PracticeSession    @relation(fields: [practiceSessionId], references: [id], onDelete: Cascade)
+  studentId         String
+  student           StudentProfile     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  queueNumber       Int?
+  hQueueStatus      HGroundQueueStatus @default(EXPECTED)
+  actualArrivalAt   DateTime?
+  completedAt       DateTime?
+  notes             String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@unique([practiceSessionId, studentId])
+  @@index([studentId])
+  @@index([practiceSessionId, queueNumber])
 }
 
 model BookingQueue {

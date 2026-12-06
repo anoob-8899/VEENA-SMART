@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
+import { getIstDayBounds } from "@/lib/timezone";
 
 export async function GET(req: Request) {
   try {
@@ -13,26 +14,119 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const isSummary = url.searchParams.get("scope") === "summary";
     const instructorId = session.instructorProfile.id;
+    const { startUtc: todayStart, endUtc: todayEnd } = getIstDayBounds();
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date(todayStart);
-    todayEnd.setDate(todayEnd.getDate() + 1);
+    // Fast path for the simplified Instructor Dashboard:
+    // avoids attendance, notification, and H-track queries completely.
+    if (isSummary) {
+      const [
+        instructorCore,
+        totalAssignedStudents,
+        todayBookings,
+        todayDuties,
+        upcomingBookingsCount,
+        upcomingDutiesCount,
+      ] = await Promise.all([
+        prisma.instructorProfile.findUnique({
+          where: { id: instructorId },
+          select: {
+            id: true,
+            instructorCode: true,
+            isAvailable: true,
+            canEditProfile: true,
+            user: { select: { fullName: true } },
+            vehicles: {
+              where: { isActive: true },
+              select: { registrationNumber: true, makeModel: true, status: true },
+            },
+          },
+        }),
+        prisma.studentProfile.count({
+          where: { assignedInstructorId: instructorId },
+        }),
+        prisma.booking.findMany({
+          where: {
+            instructorId,
+            scheduledDate: { gte: todayStart, lt: todayEnd },
+            status: { not: "CANCELLED" },
+          },
+          select: {
+            id: true,
+            studentId: true,
+            status: true,
+            dailyStatus: true,
+          },
+        }),
+        prisma.practiceSession.findMany({
+          where: {
+            instructorId,
+            isOperationalDuty: true,
+            scheduledDate: { gte: todayStart, lt: todayEnd },
+            taskStatus: { not: "CANCELLED" },
+          },
+          select: {
+            id: true,
+            taskStatus: true,
+            dutyStudents: { select: { studentId: true } },
+          },
+        }),
+        prisma.booking.count({
+          where: {
+            instructorId,
+            scheduledDate: { gte: todayStart },
+            status: { in: ["CONFIRMED", "PENDING", "WAITING"] },
+          },
+        }),
+        prisma.practiceSession.count({
+          where: {
+            instructorId,
+            isOperationalDuty: true,
+            scheduledDate: { gte: todayStart },
+            taskStatus: { in: ["SCHEDULED", "IN_PROGRESS"] },
+          },
+        }),
+      ]);
+
+      if (!instructorCore) {
+        return NextResponse.json({ error: "Instructor profile not found" }, { status: 404 });
+      }
+
+      const todayStudentIds = new Set<string>();
+      for (const b of todayBookings) {
+        todayStudentIds.add(b.studentId ?? `guest:${b.id}`);
+      }
+      for (const d of todayDuties) {
+        for (const ds of d.dutyStudents) {
+          todayStudentIds.add(ds.studentId);
+        }
+      }
+
+      const completedBookingsCount = todayBookings.filter(
+        (b) =>
+          (b.status === "COMPLETED" || b.dailyStatus === "COMPLETED") &&
+          b.dailyStatus !== "POSTPONED"
+      ).length;
+      const completedDutiesCount = todayDuties.filter(
+        (d) => d.taskStatus === "COMPLETED"
+      ).length;
+
+      return NextResponse.json({
+        instructor: instructorCore,
+        metrics: {
+          totalAssignedStudents,
+          todayAssignedStudents: todayStudentIds.size,
+          todayTotalCount: todayBookings.length + todayDuties.length,
+          completedTodayCount: completedBookingsCount + completedDutiesCount,
+          upcomingSessionsCount: upcomingBookingsCount + upcomingDutiesCount,
+        },
+      });
+    }
+
+    // Full payload used by Instructor Profile pages
     const recentWindowStart = new Date(todayStart);
     recentWindowStart.setDate(recentWindowStart.getDate() - 30);
 
-    const [
-      instructorCore,
-      studentsList,
-      assignedStudentsCount,
-      bookingRows,
-      attendanceGroups,
-      reviewsList,
-      notifications,
-      unreadNotificationsCount,
-      hCapSetting,
-      todayHBookings,
-    ] = await Promise.all([
+    const [instructorCore, studentsList, bookingRows, reviewsList] = await Promise.all([
       prisma.instructorProfile.findUnique({
         where: { id: instructorId },
         include: {
@@ -40,21 +134,16 @@ export async function GET(req: Request) {
           vehicles: true,
         },
       }),
-      isSummary
-        ? Promise.resolve([])
-        : prisma.studentProfile.findMany({
-            where: { assignedInstructorId: instructorId },
-            select: {
-              id: true,
-              studentCode: true,
-              status: true,
-              user: { select: { fullName: true, phone: true, email: true } },
-              course: { select: { id: true, name: true } },
-            },
-          }),
-      isSummary
-        ? prisma.studentProfile.count({ where: { assignedInstructorId: instructorId } })
-        : Promise.resolve(0),
+      prisma.studentProfile.findMany({
+        where: { assignedInstructorId: instructorId },
+        select: {
+          id: true,
+          studentCode: true,
+          status: true,
+          user: { select: { fullName: true, phone: true, email: true } },
+          course: { select: { id: true, name: true } },
+        },
+      }),
       prisma.$queryRaw<
         Array<{
           id: string;
@@ -75,8 +164,6 @@ export async function GET(req: Request) {
           vehicleRegistrationNumber: string | null;
           vehicleMakeModel: string | null;
           vehicleStatus: string | null;
-          attendanceId: string | null;
-          attendanceStatus: string | null;
         }>
       >`
         SELECT
@@ -97,85 +184,30 @@ export async function GET(req: Request) {
           v.id AS "vehicleId",
           v."registrationNumber" AS "vehicleRegistrationNumber",
           v."makeModel" AS "vehicleMakeModel",
-          v.status::text AS "vehicleStatus",
-          ar.id AS "attendanceId",
-          ar.status::text AS "attendanceStatus"
+          v.status::text AS "vehicleStatus"
         FROM "Booking" b
         LEFT JOIN "StudentProfile" sp ON sp.id = b."studentId"
         LEFT JOIN "User" su ON su.id = sp."userId"
         LEFT JOIN "Vehicle" v ON v.id = b."vehicleId"
-        LEFT JOIN "AttendanceRecord" ar ON ar."bookingId" = b.id
         WHERE b."instructorId" = ${instructorId}
           AND b."scheduledDate" >= ${recentWindowStart}
         ORDER BY b."scheduledDate" ASC, b."startTime" ASC
         LIMIT 100
       `,
-      prisma.attendanceRecord.groupBy({
-        by: ["status"],
-        where: { instructorId },
-        _count: { _all: true },
-      }),
-      isSummary
-        ? Promise.resolve([])
-        : prisma.instructorReview.findMany({
-            where: { instructorId, isModerated: false },
-            take: 20,
-            include: {
-              student: {
-                select: {
-                  id: true,
-                  studentCode: true,
-                  user: { select: { fullName: true } },
-                },
-              },
+      prisma.instructorReview.findMany({
+        where: { instructorId, isModerated: false },
+        take: 20,
+        include: {
+          student: {
+            select: {
+              id: true,
+              studentCode: true,
+              user: { select: { fullName: true } },
             },
-            orderBy: { createdAt: "desc" },
-          }),
-      prisma.notification.findMany({
-        where: { userId: session.userId },
+          },
+        },
         orderBy: { createdAt: "desc" },
-        take: 10,
       }),
-      prisma.notification.count({
-        where: { userId: session.userId, isRead: false },
-      }),
-      prisma.schoolSetting.findUnique({ where: { key: "h_practice_capacity" } }),
-      prisma.$queryRaw<
-        Array<{
-          id: string;
-          bookingCode: string;
-          instructorId: string;
-          startTime: string;
-          endTime: string;
-          status: string;
-          dailyStatus: string;
-          queuePosition: number | null;
-          guestName: string | null;
-          studentCode: string | null;
-          studentFullName: string | null;
-        }>
-      >`
-        SELECT
-          b.id,
-          b."bookingCode",
-          b."instructorId",
-          b."startTime",
-          b."endTime",
-          b.status::text AS status,
-          b."dailyStatus"::text AS "dailyStatus",
-          b."queuePosition",
-          b."guestName",
-          sp."studentCode",
-          su."fullName" AS "studentFullName"
-        FROM "Booking" b
-        LEFT JOIN "StudentProfile" sp ON sp.id = b."studentId"
-        LEFT JOIN "User" su ON su.id = sp."userId"
-        WHERE b."sessionType" = 'H_PRACTICE'
-          AND b."scheduledDate" >= ${todayStart}
-          AND b."scheduledDate" < ${todayEnd}
-          AND b.status IN ('CONFIRMED', 'PENDING', 'WAITING')
-        ORDER BY b."queuePosition" ASC NULLS LAST, b."startTime" ASC
-      `,
     ]);
 
     if (!instructorCore) {
@@ -211,129 +243,14 @@ export async function GET(req: Request) {
             status: b.vehicleStatus ?? "AVAILABLE",
           }
         : null,
-      attendance: b.attendanceId
-        ? {
-            id: b.attendanceId,
-            status: b.attendanceStatus ?? "PRESENT",
-          }
-        : null,
     }));
-
-    const instructor = {
-      ...instructorCore,
-      students: studentsList,
-      bookings,
-      reviews: reviewsList,
-    };
-
-    const todayBookings = instructor.bookings.filter((b) => {
-      const d = new Date(b.scheduledDate);
-      return d >= todayStart && d < todayEnd && b.status !== "CANCELLED";
-    });
-    const todayAssignedStudentsCount = new Set(
-      todayBookings.map((b) => b.student?.id ?? `guest:${b.id}`)
-    ).size;
-    const completedTodayCount = todayBookings.filter(
-      (b) => b.status === "COMPLETED" || b.dailyStatus === "COMPLETED"
-    ).length;
-    const practisingCount = todayBookings.filter((b) => b.dailyStatus === "PRACTISING").length;
-    const waitingCount = todayBookings.filter(
-      (b) => b.dailyStatus === "WAITING" || b.status === "WAITING"
-    ).length;
-
-    const upcomingBookings = instructor.bookings.filter(
-      (b) =>
-        new Date(b.scheduledDate) >= todayStart &&
-        ["CONFIRMED", "PENDING", "WAITING"].includes(b.status)
-    );
-    const nextSession =
-      upcomingBookings.find((b) => b.status === "CONFIRMED" || b.status === "PENDING") ??
-      upcomingBookings[0] ??
-      null;
-
-    const attMap = new Map(attendanceGroups.map((g) => [g.status, g._count._all]));
-    const presentCount = attMap.get("PRESENT") ?? 0;
-    const lateCount = attMap.get("LATE") ?? 0;
-    const absentCount = attMap.get("ABSENT") ?? 0;
-    const attendanceSummary = {
-      present: presentCount,
-      late: lateCount,
-      absent: absentCount,
-      total: presentCount + lateCount + absentCount,
-    };
-
-    const normalizedTodayHBookings = todayHBookings.map((b) => ({
-      ...b,
-      student: b.studentCode
-        ? { studentCode: b.studentCode, user: { fullName: b.studentFullName ?? "" } }
-        : null,
-    }));
-
-    const hPracticeCapacity = Math.max(1, Number(hCapSetting?.value ?? "1"));
-    const activeHOnTrack = normalizedTodayHBookings.filter(
-      (b) =>
-        (b.status === "CONFIRMED" || b.status === "PENDING") &&
-        b.dailyStatus !== "POSTPONED"
-    );
-    const rawPractisingH = activeHOnTrack.find((b) => b.dailyStatus === "PRACTISING") ?? null;
-    const normalizeBooking = <
-      T extends { student: { id?: string; studentCode: string; user: { fullName: string } } | null; guestName?: string | null }
-    >(
-      b: T
-    ) => ({
-      ...b,
-      student: b.student ?? {
-        id: "",
-        studentCode: "GUEST",
-        user: { fullName: b.guestName ?? "Guest Visitor" },
-      },
-    });
-    const practisingH = rawPractisingH
-      ? {
-          ...rawPractisingH,
-          student:
-            rawPractisingH.instructorId === instructor.id
-              ? normalizeBooking(rawPractisingH).student
-              : {
-                  studentCode: "RESERVED",
-                  user: { fullName: "Another Instructor's Student" },
-                },
-        }
-      : null;
-    const waitingHQueue = normalizedTodayHBookings
-      .filter((b) => b.status === "WAITING")
-      .map((b) => ({
-        ...b,
-        isOwnedByInstructor: b.instructorId === instructor.id,
-        student:
-          b.instructorId === instructor.id
-            ? normalizeBooking(b).student
-            : {
-                studentCode: "RESERVED",
-                user: { fullName: "Another Instructor's Student" },
-              },
-      }));
 
     return NextResponse.json({
-      instructor,
-      notifications,
-      unreadNotificationsCount,
-      metrics: {
-        totalAssignedStudents: isSummary ? assignedStudentsCount : instructor.students.length,
-        todayAssignedStudents: todayAssignedStudentsCount,
-        upcomingSessionsCount: upcomingBookings.length,
-        completedTodayCount,
-        practisingCount,
-        waitingCount,
-        attendanceSummary,
-      },
-      nextSession: nextSession ? normalizeBooking(nextSession) : null,
-      todayBookings: todayBookings.map(normalizeBooking),
-      hPractice: {
-        capacity: hPracticeCapacity,
-        trackOccupied: activeHOnTrack.length >= hPracticeCapacity,
-        currentPractising: practisingH,
-        waitingQueue: waitingHQueue,
+      instructor: {
+        ...instructorCore,
+        students: studentsList,
+        bookings,
+        reviews: reviewsList,
       },
     });
   } catch (err) {

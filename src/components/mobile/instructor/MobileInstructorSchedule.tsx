@@ -1,113 +1,153 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { Check, MessageSquare, Play, Search, SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Calendar,
+  Car,
+  Check,
+  Clock,
+  Eye,
+  MapPin,
+  Play,
+  Users,
+} from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { EmptyState, ErrorState } from "@/components/ui/CommonStates";
 import {
   MobileBottomSheet,
   MobilePageHeader,
-  MobilePillTabs,
 } from "@/components/mobile/MobilePrimitives";
-import { toLocalDateKey } from "@/lib/portal/format";
-
-interface BookingRow {
-  id: string;
-  bookingCode: string;
-  sessionType: string;
-  scheduledDate: string;
-  startTime: string;
-  endTime: string;
-  status: string;
-  dailyStatus: string;
-  dailyStatusNote?: string | null;
-  student: {
-    id: string;
-    studentCode: string;
-    user: { fullName: string; phone: string };
-  };
-  vehicle?: { registrationNumber: string } | null;
-  attendance?: { id: string; status: string } | null;
-}
-
-interface HPracticeState {
-  capacity: number;
-  trackOccupied: boolean;
-  currentPractising: {
-    id: string;
-    bookingCode: string;
-    student: { user: { fullName: string } };
-  } | null;
-  waitingQueue: Array<{
-    id: string;
-    bookingCode: string;
-    startTime: string;
-    endTime: string;
-    queuePosition?: number | null;
-    isOwnedByInstructor: boolean;
-    student: { studentCode: string; user: { fullName: string } };
-  }>;
-}
-
-type ScheduleView = "today" | "upcoming" | "completed" | "h_queue" | "all";
+import { StudentProfileModal } from "@/components/mobile/StudentProfileModal";
+import {
+  ActivityIcon,
+  formatRemainingDaysLabel,
+  InstructorScheduleTabs,
+  ScheduleSkeleton,
+  StudentAvatarThumb,
+} from "@/components/instructor/ScheduleShared";
+import { StudentMiniProfileCard } from "@/components/profile/StudentMiniProfileCard";
+import {
+  DUTY_TASK_STATUS_OPTIONS,
+  H_QUEUE_STATUS_OPTIONS,
+  type DutyTaskStatusValue,
+  type HGroundQueueStatusValue,
+  type InstructorSchedulePayload,
+  type ScheduleTabKey,
+  type TodayDutyItem,
+} from "@/lib/portal/instructor-schedule";
+import type { StudentProfileCardData } from "@/lib/portal/student-profile-card";
+import {
+  formatIstReadableDate,
+  formatIstShortDate,
+  formatIstTimestampTime,
+  formatTime12h,
+} from "@/lib/timezone";
 
 export function MobileInstructorSchedule() {
-  const [bookings, setBookings] = useState<BookingRow[]>([]);
-  const [hPractice, setHPractice] = useState<HPracticeState | null>(null);
+  const [data, setData] = useState<InstructorSchedulePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const todayIso = toLocalDateKey(new Date());
-  const [view, setView] = useState<ScheduleView>("today");
-  const [selectedDate, setSelectedDate] = useState(todayIso);
-  const [search, setSearch] = useState("");
-  const [practiceFilter, setPracticeFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [tab, setTab] = useState<ScheduleTabKey>("today");
+  const [detailTarget, setDetailTarget] = useState<TodayDutyItem | null>(null);
 
-  const [noteTarget, setNoteTarget] = useState<BookingRow | null>(null);
-  const [noteDailyStatus, setNoteDailyStatus] = useState("SCHEDULED");
-  const [noteText, setNoteText] = useState("");
+  const profileCacheRef = useRef<Map<string, StudentProfileCardData>>(new Map());
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [activeProfile, setActiveProfile] = useState<StudentProfileCardData | null>(null);
+  const [activeStudentId, setActiveStudentId] = useState<string | null>(null);
+
+  const openStudentProfile = useCallback(
+    async (studentId: string, preloaded?: StudentProfileCardData) => {
+      if (!studentId) return;
+      setActiveStudentId(studentId);
+      setProfileModalOpen(true);
+      setProfileError(null);
+
+      if (preloaded) {
+        profileCacheRef.current.set(studentId, preloaded);
+        setActiveProfile(preloaded);
+        setProfileLoading(false);
+        return;
+      }
+
+      const cached = profileCacheRef.current.get(studentId);
+      if (cached) {
+        setActiveProfile(cached);
+        setProfileLoading(false);
+        return;
+      }
+
+      setActiveProfile(null);
+      setProfileLoading(true);
+      try {
+        const res = await fetch(`/api/instructor/students/${studentId}`);
+        if (!res.ok) {
+          const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errJson.error ?? "Failed to load student profile.");
+        }
+        const json = (await res.json()) as {
+          student?: { profileCard?: StudentProfileCardData };
+        };
+        if (!json.student?.profileCard) {
+          throw new Error("Student profile details unavailable.");
+        }
+        profileCacheRef.current.set(studentId, json.student.profileCard);
+        setActiveProfile(json.student.profileCard);
+      } catch (err) {
+        setProfileError(
+          err instanceof Error ? err.message : "Failed to load student profile."
+        );
+      } finally {
+        setProfileLoading(false);
+      }
+    },
+    []
+  );
 
   const fetchSchedule = useCallback(async () => {
-    const [bRes, dRes] = await Promise.all([
-      fetch("/api/bookings"),
-      fetch("/api/instructor/dashboard"),
-    ]);
-    if (!bRes.ok) throw new Error("Failed to load schedule.");
-    const bJson = (await bRes.json()) as { bookings: BookingRow[] };
-    const dJson = dRes.ok ? ((await dRes.json()) as { hPractice?: HPracticeState }) : {};
-    return { bookings: bJson.bookings, hPractice: dJson.hPractice ?? null };
+    const res = await fetch("/api/instructor/schedule");
+    if (!res.ok) {
+      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errJson.error ?? "Failed to load schedule.");
+    }
+    return (await res.json()) as InstructorSchedulePayload;
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchSchedule();
-      setBookings(res.bookings);
-      setHPractice(res.hPractice);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error");
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchSchedule]);
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        const next = await fetchSchedule();
+        setData(next);
+        setDetailTarget((prev) => {
+          if (!prev) return null;
+          return next.todayItems.find((item) => item.id === prev.id && item.source === prev.source) ?? null;
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Unable to load schedule.");
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [fetchSchedule]
+  );
 
   useEffect(() => {
     let active = true;
     fetchSchedule()
-      .then((res) => {
-        if (active) {
-          setBookings(res.bookings);
-          setHPractice(res.hPractice);
-        }
+      .then((json) => {
+        if (active) setData(json);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Error");
+        if (active) {
+          setError(err instanceof Error ? err.message : "Unable to load schedule.");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -117,106 +157,77 @@ export function MobileInstructorSchedule() {
     };
   }, [fetchSchedule]);
 
-  async function patchBooking(id: string, payload: Record<string, unknown>, msg: string) {
+  async function updateTaskStatus(
+    item: TodayDutyItem,
+    status: DutyTaskStatusValue
+  ) {
+    setBusyId(item.id);
     setActionError(null);
     setActionSuccess(null);
-    const res = await fetch(`/api/bookings/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-      setActionError(errJson.error ?? "Unable to update session.");
-      return false;
-    }
-    setActionSuccess(msg);
-    await load();
-    return true;
-  }
-
-  async function markAttendance(b: BookingRow, status: "PRESENT" | "ABSENT") {
-    setActionError(null);
-    setActionSuccess(null);
-    const res = await fetch("/api/attendance", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        bookingId: b.id,
-        studentId: b.student.id,
-        date: toLocalDateKey(b.scheduledDate),
-        status,
-      }),
-    });
-    if (!res.ok) {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-      setActionError(errJson.error ?? "Unable to mark attendance.");
-      return;
-    }
-    setActionSuccess(`Marked ${status} for ${b.student.user.fullName}.`);
-    await load();
-  }
-
-  async function submitNote(e: React.FormEvent) {
-    e.preventDefault();
-    if (!noteTarget) return;
-    const ok = await patchBooking(
-      noteTarget.id,
-      { dailyStatus: noteDailyStatus, dailyStatusNote: noteText || null },
-      "Session status & note saved."
-    );
-    if (ok) setNoteTarget(null);
-  }
-
-  const filteredBookings = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return bookings.filter((b) => {
-      const bDate = toLocalDateKey(b.scheduledDate);
-      if (view === "today" && bDate !== selectedDate) return false;
-      if (view === "upcoming" && !["CONFIRMED", "PENDING", "WAITING"].includes(b.status))
-        return false;
-      if (view === "completed" && b.status !== "COMPLETED" && b.dailyStatus !== "COMPLETED")
-        return false;
-      if (practiceFilter && b.sessionType !== practiceFilter) return false;
-      if (statusFilter && b.dailyStatus !== statusFilter) return false;
-      if (q) {
-        const hit =
-          b.student.user.fullName.toLowerCase().includes(q) ||
-          b.student.studentCode.toLowerCase().includes(q) ||
-          b.bookingCode.toLowerCase().includes(q);
-        if (!hit) return false;
+    try {
+      const res = await fetch(`/api/instructor/schedule/tasks/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source: item.source, status }),
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(errJson.error ?? "Unable to update task status.");
+        return;
       }
-      return true;
-    });
-  }, [bookings, view, selectedDate, practiceFilter, statusFilter, search]);
+      setActionSuccess(
+        status === "COMPLETED"
+          ? `${item.activityName} marked completed.`
+          : `${item.activityName} updated to ${status.replace("_", " ").toLowerCase()}.`
+      );
+      await load(true);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function updateHQueueStatus(
+    entryId: string,
+    source: "BOOKING" | "DUTY_STUDENT",
+    status: HGroundQueueStatusValue,
+    studentName: string
+  ) {
+    setBusyId(entryId);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await fetch(`/api/instructor/schedule/h-queue/${entryId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source, status }),
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(errJson.error ?? "Unable to update queue status.");
+        return;
+      }
+      setActionSuccess(`${studentName} updated to ${status.toLowerCase()}.`);
+      await load(true);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const todaySubtitle = data
+    ? formatIstReadableDate(data.todayDateKey)
+    : "Daily task & ground management";
 
   return (
     <div className="space-y-4" data-testid="mobile-instructor-schedule">
       <MobilePageHeader
-        title="Schedule & H-Queue"
-        subtitle="Manage live session statuses, attendance, and notes."
-        action={
-          <div className="flex items-center gap-2 w-full">
-            <div className="relative flex-1">
-              <Search className="h-4 w-4 text-[#7C8CA3] absolute left-3 top-2.5" />
-              <input
-                type="search"
-                placeholder="Search student or code..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 veena-input text-xs"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => setFiltersOpen(true)}
-              className="min-h-[38px] px-3 veena-btn-secondary text-xs font-semibold inline-flex items-center gap-1"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[#1E5BB8]" />
-              Filters
-            </button>
-          </div>
-        }
+        title="My Schedule"
+        subtitle={todaySubtitle}
+      />
+
+      <InstructorScheduleTabs
+        value={tab}
+        onChange={setTab}
+        counts={data?.counts}
       />
 
       {actionError && (
@@ -230,288 +241,586 @@ export function MobileInstructorSchedule() {
         </div>
       )}
 
-      <MobilePillTabs
-        value={view}
-        onChange={setView}
-        items={[
-          { key: "today", label: "Today" },
-          { key: "upcoming", label: "Upcoming" },
-          { key: "h_queue", label: "H-Queue" },
-          { key: "completed", label: "Completed" },
-          { key: "all", label: "All" },
-        ]}
-      />
-
       {loading ? (
-        <LoadingState label="Loading schedule..." />
-      ) : error ? (
-        <ErrorState message={error} onRetry={load} />
-      ) : view === "h_queue" ? (
-        <div className="space-y-3">
-          <div className="veena-panel p-4 space-y-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#1E5BB8]">
-              H-Track Status
-            </span>
-            <h2 className="text-base font-semibold text-[#102B50]">
-              {hPractice?.currentPractising
-                ? `Occupied: ${hPractice.currentPractising.student.user.fullName}`
-                : hPractice?.trackOccupied
-                  ? "Slot Reserved"
-                  : "Track Available"}
-            </h2>
-            <p className="text-xs text-[#4E607A]">Capacity: {hPractice?.capacity ?? 1}</p>
-          </div>
-
-          {!hPractice || hPractice.waitingQueue.length === 0 ? (
-            <EmptyState title="Queue Empty" description="No students waiting in today's H-queue." />
-          ) : (
-            hPractice.waitingQueue.map((w, idx) => (
-              <div key={w.id} className="veena-card p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-semibold text-[#102B50]">
-                      #{w.queuePosition ?? idx + 1} • {w.student.user.fullName}
-                    </p>
-                    <p className="text-[11px] text-[#4E607A]">
-                      {w.bookingCode} • {w.startTime}–{w.endTime}
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-semibold text-[#9B6B16]">
-                    ~{(w.queuePosition ?? idx + 1) * 45}m
-                  </span>
-                </div>
-                {w.isOwnedByInstructor ? (
-                  <button
-                    type="button"
-                    disabled={hPractice.trackOccupied}
-                    onClick={() =>
-                      patchBooking(w.id, { action: "CALL_NEXT" }, "Student called to H-track.")
-                    }
-                    className="w-full min-h-[40px] veena-btn-primary text-xs font-semibold disabled:opacity-40"
-                  >
-                    {hPractice.trackOccupied ? "Track Occupied" : "Call Next Student"}
-                  </button>
-                ) : (
-                  <p className="text-[11px] text-[#7C8CA3]">Assigned to another instructor</p>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      ) : filteredBookings.length === 0 ? (
-        <EmptyState
-          title="No Sessions Scheduled"
-          description="No assigned sessions match the selected filters."
-        />
-      ) : (
-        <div className="space-y-3">
-          {filteredBookings.map((b) => (
-            <div key={b.id} className="veena-card p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <Link
-                    href={`/instructor/students/${b.student.id}`}
-                    className="text-sm font-semibold text-[#102B50] truncate block"
-                  >
-                    {b.student.user.fullName}
-                  </Link>
-                  <p className="text-[11px] text-[#4E607A]">
-                    {b.sessionType.replace("_", " ")} ({b.bookingCode}) • {b.startTime}–{b.endTime}
-                    {b.vehicle ? ` • ${b.vehicle.registrationNumber}` : ""}
-                  </p>
-                </div>
-                <div className="flex flex-col items-end gap-1 shrink-0">
-                  <StatusBadge status={b.dailyStatus} />
-                  {b.attendance && <StatusBadge status={b.attendance.status} />}
-                </div>
-              </div>
-
-              {b.dailyStatusNote && (
-                <p className="text-xs text-[#102B50] bg-[#F0F5FC] px-3 py-1.5 rounded-xl">
-                  Note: {b.dailyStatusNote}
-                </p>
-              )}
-
-              {b.status !== "CANCELLED" && b.status !== "COMPLETED" && (
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => patchBooking(b.id, { dailyStatus: "CALLED" }, "Student called.")}
-                    className="min-h-[38px] rounded-xl bg-amber-50 text-[#9B6B16] text-xs font-semibold"
-                  >
-                    Call
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      patchBooking(b.id, { dailyStatus: "PRACTISING" }, "Practice started.")
-                    }
-                    className="min-h-[38px] rounded-xl bg-[#E6F0FD] text-[#102B50] text-xs font-semibold inline-flex items-center justify-center gap-1"
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    Start
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      patchBooking(
-                        b.id,
-                        { status: "COMPLETED", dailyStatus: "COMPLETED" },
-                        "Session completed."
-                      )
-                    }
-                    className="min-h-[38px] veena-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1"
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    Done
-                  </button>
-                </div>
-              )}
-
-              <div className="flex items-center gap-2 pt-1 border-t border-[#102B50]/[0.06]">
-                {b.status !== "CANCELLED" && b.status !== "COMPLETED" && b.sessionType === "H_PRACTICE" && (
-                  <button
-                    type="button"
-                    onClick={() => patchBooking(b.id, { dailyStatus: "WAITING" }, "Marked waiting.")}
-                    className="px-2.5 py-1.5 rounded-xl veena-btn-secondary text-[11px] font-semibold"
-                  >
-                    Wait
-                  </button>
-                )}
-                {!b.attendance && b.status !== "CANCELLED" && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => markAttendance(b, "PRESENT")}
-                      className="px-2.5 py-1.5 rounded-xl bg-[#E6F0FD]/80 text-[#102B50] text-[11px] font-semibold"
-                    >
-                      Present
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => markAttendance(b, "ABSENT")}
-                      className="px-2.5 py-1.5 rounded-xl bg-red-50 text-[#B83B37] text-[11px] font-semibold"
-                    >
-                      Absent
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNoteTarget(b);
-                    setNoteDailyStatus(b.dailyStatus);
-                    setNoteText(b.dailyStatusNote ?? "");
-                  }}
-                  className="ml-auto px-3 py-1.5 veena-btn-secondary text-[11px] font-semibold inline-flex items-center gap-1"
+        <ScheduleSkeleton />
+      ) : error || !data ? (
+        <ErrorState message={error ?? "Unable to load schedule."} onRetry={() => load()} />
+      ) : tab === "today" ? (
+        data.todayItems.length === 0 ? (
+          <EmptyState
+            title="No Duties Scheduled Today"
+            description="Assigned road practices, ground duties, and sessions for today will appear here in chronological order."
+          />
+        ) : (
+          <div className="space-y-3" data-testid="schedule-today-list">
+            {data.todayItems.map((item) => {
+              const studentSummary =
+                item.students.length === 1
+                  ? item.students[0].fullName
+                  : item.students.length > 1
+                    ? `${item.students.length} students assigned`
+                    : item.guestName
+                      ? item.guestName
+                      : "General instructor duty";
+              const isBusy = busyId === item.id;
+              return (
+                <div
+                  key={`${item.source}-${item.id}`}
+                  className="veena-card p-4 space-y-3"
+                  data-testid={`today-card-${item.id}`}
                 >
-                  <MessageSquare className="h-3.5 w-3.5 text-[#1E5BB8]" />
-                  Status &amp; Note
-                </button>
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="h-10 w-10 rounded-2xl bg-[#E6F0FD] border border-[#1E5BB8]/15 text-[#1E5BB8] flex items-center justify-center shrink-0">
+                        <ActivityIcon activityType={item.activityType} className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-[#102B50] leading-snug">
+                          {item.activityName}
+                        </h2>
+                        <p className="text-xs font-medium text-[#1E5BB8] mt-0.5 inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          {formatTime12h(item.startTime)} – {formatTime12h(item.endTime)}
+                        </p>
+                      </div>
+                    </div>
+                    <StatusBadge status={item.status} />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4E607A]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                      {studentSummary}
+                    </span>
+                    {item.location && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                        {item.location}
+                      </span>
+                    )}
+                    {item.vehicle && (
+                      <span className="inline-flex items-center gap-1">
+                        <Car className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                        {item.vehicle.registrationNumber}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-[#102B50]/[0.06]">
+                    {item.status === "SCHEDULED" && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => updateTaskStatus(item, "IN_PROGRESS")}
+                        className="min-h-[38px] px-3 rounded-xl bg-[#E6F0FD] text-[#102B50] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        Start
+                      </button>
+                    )}
+                    {(item.status === "SCHEDULED" || item.status === "IN_PROGRESS") && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => updateTaskStatus(item, "COMPLETED")}
+                        className="min-h-[38px] px-3.5 veena-btn-primary text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Complete
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDetailTarget(item)}
+                      data-testid={`view-details-${item.id}`}
+                      className="ml-auto min-h-[38px] px-3 veena-btn-secondary text-xs font-semibold inline-flex items-center gap-1"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                      View Details
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : tab === "upcoming_test" ? (
+        data.upcomingTests.length === 0 ? (
+          <EmptyState
+            title="No Upcoming Tests"
+            description="Upcoming driving tests for your assigned students will appear here sorted by nearest test date."
+          />
+        ) : (
+          <div className="space-y-4" data-testid="schedule-upcoming-tests-list">
+            {data.upcomingTests.map((test) => (
+              <StudentMiniProfileCard
+                key={`${test.source}-${test.id}`}
+                student={{
+                  id: test.studentId,
+                  status: test.status ?? null,
+                  approvedAt: test.approvedAt ?? null,
+                  user: {
+                    fullName: test.fullName,
+                    phone: test.phone ?? null,
+                    avatarUrl: test.avatarUrl,
+                  },
+                  profileCard: test.profileCard,
+                }}
+                profileHref={`/instructor/students/${test.studentId}`}
+                testId={`upcoming-test-card-${test.studentId}`}
+                topBadge={
+                  <>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#4E607A]">
+                      <span className="font-semibold text-[#102B50]">{test.testType}</span>
+                      <span className="inline-flex items-center gap-1 font-medium text-[#1E5BB8]">
+                        <Calendar className="h-3.5 w-3.5" />
+                        {formatIstShortDate(test.testDate)}
+                        {test.startTime ? ` • ${formatTime12h(test.startTime)}` : ""}
+                      </span>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-[#102B50] text-white text-[11px] font-semibold whitespace-nowrap shrink-0">
+                      {formatRemainingDaysLabel(test.daysRemaining)}
+                    </span>
+                  </>
+                }
+              />
+            ))}
+          </div>
+        )
+      ) : tab === "h_queue" ? (
+        data.hQueueToday.length === 0 &&
+        data.hQueueExpected.length === 0 &&
+        data.hQueueAbsent.length === 0 ? (
+          <EmptyState
+            title="H Queue Empty Today"
+            description="Only your assigned students scheduled for H practice or H testing today appear in this ground queue."
+          />
+        ) : (
+          <div className="space-y-4" data-testid="schedule-h-queue-list">
+            {/* Operational Status Strip */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="veena-card p-2.5 text-center">
+                <p className="text-base font-semibold text-[#102B50]">{data.hQueueToday.length}</p>
+                <p className="text-[10px] font-semibold text-[#4E607A]">Active Queue</p>
+              </div>
+              <div className="veena-card p-2.5 text-center bg-[#E6F0FD]/45">
+                <p className="text-base font-semibold text-[#1E5BB8]">{data.hQueueExpected.length}</p>
+                <p className="text-[10px] font-semibold text-[#4E607A]">Expected</p>
+              </div>
+              <div className="veena-card p-2.5 text-center">
+                <p className="text-base font-semibold text-[#B83B37]">{data.hQueueAbsent.length}</p>
+                <p className="text-[10px] font-semibold text-[#4E607A]">Absent</p>
               </div>
             </div>
-          ))}
+
+            {/* Active Ground Queue (Only Arrived / Waiting / Practising / Completed) */}
+            <div className="space-y-2.5" data-testid="h-queue-active-section">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#1E5BB8]">
+                  Active Ground Queue ({data.hQueueToday.length})
+                </h2>
+              </div>
+              {data.hQueueToday.length === 0 ? (
+                <div className="veena-card p-4 text-xs text-[#4E607A]">
+                  No students have arrived at the ground yet. Mark an expected student as Arrived to place them into the active queue.
+                </div>
+              ) : (
+                data.hQueueToday.map((entry, idx) => {
+                  const isBusy = busyId === entry.id;
+                  const actualArrivalText = formatIstTimestampTime(entry.actualArrivalAt);
+                  return (
+                    <div
+                      key={`${entry.source}-${entry.id}`}
+                      className="veena-card p-4 space-y-3"
+                      data-testid={`h-queue-card-${entry.id}`}
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => openStudentProfile(entry.studentId, entry.profileCard)}
+                          className="flex items-center gap-3 min-w-0 text-left"
+                        >
+                          <span className="h-8 w-8 rounded-xl bg-[#102B50] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                            #{entry.queueNumber ?? idx + 1}
+                          </span>
+                          <StudentAvatarThumb
+                            fullName={entry.fullName}
+                            avatarUrl={entry.avatarUrl}
+                            sizeClass="h-10 w-10"
+                          />
+                          <div className="min-w-0">
+                            <span className="text-[11px] font-semibold text-[#1E5BB8]">
+                              {entry.studentCode} • {entry.category === "H_TEST" ? "H Test" : "H Practice"}
+                            </span>
+                            <h3 className="text-sm font-semibold text-[#102B50] leading-snug">
+                              {entry.fullName}
+                            </h3>
+                          </div>
+                        </button>
+                        <StatusBadge status={entry.status} />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4E607A]">
+                        {entry.scheduledArrivalTime && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                            Scheduled: {formatTime12h(entry.scheduledArrivalTime)}
+                          </span>
+                        )}
+                        {actualArrivalText && (
+                          <span className="inline-flex items-center gap-1 text-[#102B50] font-medium">
+                            <Check className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                            Arrived: {actualArrivalText}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-[#102B50]/[0.06] space-y-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7C8CA3]">
+                          Update Queue Status
+                        </p>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {H_QUEUE_STATUS_OPTIONS.map((opt) => {
+                            const isSelected = entry.status === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                disabled={isBusy}
+                                data-testid={`h-queue-status-${entry.id}-${opt.value}`}
+                                onClick={() =>
+                                  updateHQueueStatus(
+                                    entry.id,
+                                    entry.source,
+                                    opt.value,
+                                    entry.fullName
+                                  )
+                                }
+                                className={`min-h-[36px] px-2 rounded-xl text-[11px] font-semibold transition ${
+                                  isSelected
+                                    ? "bg-[#102B50] text-white shadow-xs"
+                                    : "bg-[#F0F5FC] text-[#4E607A] border border-white hover:text-[#102B50]"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Expected Today Subsection (Not Yet Arrived) */}
+            {data.hQueueExpected.length > 0 && (
+              <div className="space-y-2.5" data-testid="h-queue-expected-section">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#4E607A]">
+                  Expected Today — Not Yet Arrived ({data.hQueueExpected.length})
+                </h2>
+                {data.hQueueExpected.map((entry) => {
+                  const isBusy = busyId === entry.id;
+                  return (
+                    <div
+                      key={`${entry.source}-${entry.id}`}
+                      className="veena-card p-4 space-y-3"
+                      data-testid={`h-queue-expected-card-${entry.id}`}
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => openStudentProfile(entry.studentId, entry.profileCard)}
+                          className="flex items-center gap-3 min-w-0 text-left"
+                        >
+                          <StudentAvatarThumb
+                            fullName={entry.fullName}
+                            avatarUrl={entry.avatarUrl}
+                            sizeClass="h-10 w-10"
+                          />
+                          <div className="min-w-0">
+                            <span className="text-[11px] font-semibold text-[#1E5BB8]">
+                              {entry.studentCode} • {entry.category === "H_TEST" ? "H Test" : "H Practice"}
+                            </span>
+                            <h3 className="text-sm font-semibold text-[#102B50] leading-snug">
+                              {entry.fullName}
+                            </h3>
+                            {entry.scheduledArrivalTime && (
+                              <p className="text-xs text-[#4E607A] inline-flex items-center gap-1 mt-0.5">
+                                <Clock className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                                Scheduled: {formatTime12h(entry.scheduledArrivalTime)}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                        <StatusBadge status={entry.status} />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#102B50]/[0.06]">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          data-testid={`h-queue-status-${entry.id}-ARRIVED`}
+                          onClick={() =>
+                            updateHQueueStatus(entry.id, entry.source, "ARRIVED", entry.fullName)
+                          }
+                          className="min-h-[38px] veena-btn-primary text-xs font-semibold"
+                        >
+                          Mark Arrived
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          data-testid={`h-queue-status-${entry.id}-ABSENT`}
+                          onClick={() =>
+                            updateHQueueStatus(entry.id, entry.source, "ABSENT", entry.fullName)
+                          }
+                          className="min-h-[38px] rounded-xl bg-red-50 text-[#B83B37] border border-red-200/70 text-xs font-semibold"
+                        >
+                          Mark Absent
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Absent Subsection */}
+            {data.hQueueAbsent.length > 0 && (
+              <div className="space-y-2" data-testid="h-queue-absent-section">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#B83B37]">
+                  Absent Today ({data.hQueueAbsent.length})
+                </h2>
+                {data.hQueueAbsent.map((entry) => {
+                  const isBusy = busyId === entry.id;
+                  return (
+                    <div
+                      key={`${entry.source}-${entry.id}`}
+                      className="veena-card p-3.5 flex items-center justify-between gap-2"
+                      data-testid={`h-queue-absent-card-${entry.id}`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#102B50] leading-snug">
+                          {entry.fullName} ({entry.studentCode})
+                        </p>
+                        <p className="text-[11px] text-[#4E607A]">
+                          {entry.category === "H_TEST" ? "H Test" : "H Practice"}
+                          {entry.scheduledArrivalTime
+                            ? ` • ${formatTime12h(entry.scheduledArrivalTime)}`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <StatusBadge status="ABSENT" />
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            updateHQueueStatus(entry.id, entry.source, "ARRIVED", entry.fullName)
+                          }
+                          className="px-2.5 py-1.5 rounded-xl veena-btn-secondary text-[11px] font-semibold"
+                        >
+                          Arrived
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )
+      ) : data.completedToday.length === 0 ? (
+        <EmptyState
+          title="No Completed Duties Yet Today"
+          description="Completed road practice sessions, H ground duties, and test assistance tasks from today will appear here."
+        />
+      ) : (
+        <div className="space-y-3" data-testid="schedule-completed-list">
+          {data.completedToday.map((item) => {
+            const completedTime = formatIstTimestampTime(item.completedAt);
+            const studentLabel =
+              item.students.length > 0
+                ? item.students.map((s) => s.fullName).join(", ")
+                : item.guestName ?? "General duty";
+            return (
+              <div
+                key={`${item.source}-${item.id}`}
+                className="veena-card p-4 space-y-2.5"
+                data-testid={`completed-card-${item.id}`}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="h-10 w-10 rounded-2xl bg-[#E6F0FD] text-[#1E5BB8] flex items-center justify-center shrink-0">
+                      <ActivityIcon activityType={item.activityType} className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-semibold text-[#102B50] leading-snug">
+                        {item.activityName}
+                      </h2>
+                      <p className="text-xs text-[#4E607A]">
+                        Scheduled: {formatTime12h(item.startTime)} – {formatTime12h(item.endTime)}
+                      </p>
+                      {completedTime && (
+                        <p className="text-[11px] font-semibold text-[#1E5BB8] mt-0.5">
+                          Completed at {completedTime}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <StatusBadge status="COMPLETED" />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#102B50]/[0.06] text-xs text-[#4E607A]">
+                  <span className="truncate">{studentLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => setDetailTarget(item)}
+                    className="shrink-0 font-semibold text-[#1E5BB8]"
+                  >
+                    View Details
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {/* Filter Bottom Sheet */}
+      {/* Duty / Session Details Bottom Sheet */}
       <MobileBottomSheet
-        open={filtersOpen}
-        onClose={() => setFiltersOpen(false)}
-        title="Filter Schedule"
+        open={detailTarget !== null}
+        onClose={() => setDetailTarget(null)}
+        title={detailTarget?.activityName ?? "Activity Details"}
+        subtitle={
+          detailTarget
+            ? `${formatTime12h(detailTarget.startTime)} – ${formatTime12h(detailTarget.endTime)}`
+            : undefined
+        }
       >
-        <div className="space-y-3">
-          {view === "today" && (
-            <div>
-              <label className="block text-xs font-semibold text-[#102B50] mb-1">Date</label>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full px-3 py-2.5 veena-input text-sm"
-              />
+        {detailTarget && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-mono font-semibold text-[#1E5BB8]">
+                {detailTarget.code}
+              </span>
+              <StatusBadge status={detailTarget.status} />
             </div>
-          )}
-          <div>
-            <label className="block text-xs font-semibold text-[#102B50] mb-1">Practice Type</label>
-            <select
-              value={practiceFilter}
-              onChange={(e) => setPracticeFilter(e.target.value)}
-              className="w-full px-3 py-2.5 veena-input text-sm"
-            >
-              <option value="">All Practice Types</option>
-              <option value="H_PRACTICE">H-Practice</option>
-              <option value="ROAD_PRACTICE">Road Practice</option>
-              <option value="BASICS">Basics</option>
-              <option value="MOCK_TEST">Mock Test</option>
-            </select>
+
+            <div className="rounded-2xl bg-white/85 border border-white p-3.5 space-y-2 text-xs text-[#4E607A]">
+              {detailTarget.location && (
+                <div className="flex items-center gap-2 text-[#102B50]">
+                  <MapPin className="h-4 w-4 text-[#1E5BB8] shrink-0" />
+                  <span>{detailTarget.location}</span>
+                </div>
+              )}
+              {detailTarget.vehicle && (
+                <div className="flex items-center gap-2 text-[#102B50]">
+                  <Car className="h-4 w-4 text-[#1E5BB8] shrink-0" />
+                  <span>
+                    {detailTarget.vehicle.registrationNumber} • {detailTarget.vehicle.makeModel}
+                  </span>
+                </div>
+              )}
+              {detailTarget.notes && (
+                <p className="text-[#102B50] pt-1 border-t border-[#102B50]/[0.06]">
+                  {detailTarget.notes}
+                </p>
+              )}
+              {!detailTarget.location && !detailTarget.vehicle && !detailTarget.notes && (
+                <p>No additional location or instructions recorded.</p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-[#102B50]">
+                Assigned Students ({detailTarget.studentCount})
+              </h3>
+              {detailTarget.students.length === 0 ? (
+                <p className="text-xs text-[#4E607A]">
+                  {detailTarget.guestName ?? "No specific students assigned to this duty."}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {detailTarget.students.map((stu) => (
+                    <div
+                      key={stu.id}
+                      className="rounded-2xl bg-white/85 border border-white p-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <StudentAvatarThumb
+                          fullName={stu.fullName}
+                          avatarUrl={stu.avatarUrl}
+                          sizeClass="h-9 w-9"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#102B50] truncate">
+                            {stu.fullName}
+                          </p>
+                          <p className="text-[11px] text-[#4E607A]">{stu.studentCode}</p>
+                        </div>
+                      </div>
+                      {stu.canOpenProfile && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetailTarget(null);
+                            void openStudentProfile(stu.id);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-[#E6F0FD] text-[#102B50] text-[11px] font-semibold shrink-0"
+                        >
+                          Profile
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-[#102B50]/[0.06]">
+              <p className="text-xs font-semibold text-[#102B50]">Update Task Status</p>
+              <div className="grid grid-cols-2 gap-2">
+                {DUTY_TASK_STATUS_OPTIONS.map((opt) => {
+                  const active = detailTarget.status === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      disabled={busyId === detailTarget.id}
+                      onClick={() => updateTaskStatus(detailTarget, opt.value)}
+                      className={`min-h-[40px] rounded-xl text-xs font-semibold transition ${
+                        active
+                          ? "bg-[#102B50] text-white"
+                          : "veena-btn-secondary text-[#102B50]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-[#102B50] mb-1">Daily Status</label>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full px-3 py-2.5 veena-input text-sm"
-            >
-              <option value="">All Daily Statuses</option>
-              <option value="SCHEDULED">Scheduled</option>
-              <option value="CALLED">Called</option>
-              <option value="WAITING">Waiting</option>
-              <option value="PRACTISING">Practising</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="POSTPONED">Postponed</option>
-            </select>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFiltersOpen(false)}
-            className="w-full min-h-[42px] veena-btn-primary text-xs font-semibold"
-          >
-            Apply Filters
-          </button>
-        </div>
+        )}
       </MobileBottomSheet>
 
-      {/* Session Status & Note Sheet */}
-      <MobileBottomSheet
-        open={noteTarget !== null}
-        onClose={() => setNoteTarget(null)}
-        title={`Session Update — ${noteTarget?.bookingCode ?? ""}`}
-        subtitle={noteTarget?.student.user.fullName}
-      >
-        <form onSubmit={submitNote} className="space-y-3">
-          <div>
-            <label className="block text-xs font-semibold text-[#102B50] mb-1">Daily Status</label>
-            <select
-              value={noteDailyStatus}
-              onChange={(e) => setNoteDailyStatus(e.target.value)}
-              className="w-full px-3 py-2.5 veena-input text-sm"
-            >
-              <option value="SCHEDULED">SCHEDULED</option>
-              <option value="CALLED">CALLED</option>
-              <option value="WAITING">WAITING</option>
-              <option value="PRACTISING">PRACTISING</option>
-              <option value="COMPLETED">COMPLETED</option>
-              <option value="POSTPONED">POSTPONED</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-[#102B50] mb-1">
-              Instructor Note
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Clutch control, H-track alignment..."
-              value={noteText}
-              onChange={(e) => setNoteText(e.target.value)}
-              className="w-full px-3 py-2.5 veena-input text-sm"
-            />
-          </div>
-          <button type="submit" className="w-full min-h-[44px] veena-btn-primary text-xs font-semibold">
-            Save Status &amp; Note
-          </button>
-        </form>
-      </MobileBottomSheet>
+      <StudentProfileModal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        profile={activeProfile}
+        loading={profileLoading}
+        error={profileError}
+        onRetry={
+          activeStudentId
+            ? () => {
+                profileCacheRef.current.delete(activeStudentId);
+                void openStudentProfile(activeStudentId);
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

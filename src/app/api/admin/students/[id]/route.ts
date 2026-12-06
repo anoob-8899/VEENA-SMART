@@ -5,6 +5,7 @@ import { invalidateAllUserSessions, requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
 import { dispatchNotification } from "@/lib/integrations/notifications";
+import { parseIstDate } from "@/lib/timezone";
 
 const updateStudentSchema = z.object({
   fullName: z.string().min(2).max(120).optional(),
@@ -16,6 +17,9 @@ const updateStudentSchema = z.object({
   learnerLicenceExpiry: z.string().nullable().optional(),
   drivingLicenceNumber: z.string().max(60).nullable().optional(),
   drivingLicenceExpiry: z.string().nullable().optional(),
+  twoWheelerTestDate: z.string().nullable().optional(),
+  fourWheelerTestDate: z.string().nullable().optional(),
+  drivingTestLocation: z.string().max(200).nullable().optional(),
   avatarUrl: z
     .string()
     .max(600_000)
@@ -357,6 +361,18 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     const dob = parseOptionalDate(data.dateOfBirth);
     const llExpiry = parseOptionalDate(data.learnerLicenceExpiry);
     const dlExpiry = parseOptionalDate(data.drivingLicenceExpiry);
+    const twoWheelerTestDate =
+      data.twoWheelerTestDate === undefined
+        ? undefined
+        : data.twoWheelerTestDate === null || data.twoWheelerTestDate === ""
+          ? null
+          : parseIstDate(data.twoWheelerTestDate);
+    const fourWheelerTestDate =
+      data.fourWheelerTestDate === undefined
+        ? undefined
+        : data.fourWheelerTestDate === null || data.fourWheelerTestDate === ""
+          ? null
+          : parseIstDate(data.fourWheelerTestDate);
 
     const userIsActiveUpdate =
       data.isActive !== undefined
@@ -382,6 +398,11 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
           ? { drivingLicenceNumber: data.drivingLicenceNumber }
           : {}),
         ...(dlExpiry !== undefined ? { drivingLicenceExpiry: dlExpiry } : {}),
+        ...(twoWheelerTestDate !== undefined ? { twoWheelerTestDate } : {}),
+        ...(fourWheelerTestDate !== undefined ? { fourWheelerTestDate } : {}),
+        ...(data.drivingTestLocation !== undefined
+          ? { drivingTestLocation: data.drivingTestLocation?.trim() || null }
+          : {}),
         ...(data.courseId !== undefined
           ? data.courseId
             ? { course: { connect: { id: data.courseId } } }

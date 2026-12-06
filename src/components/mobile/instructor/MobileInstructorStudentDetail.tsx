@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Award, Phone } from "lucide-react";
@@ -12,6 +12,11 @@ import {
   MobileDocumentManager,
   MobilePillTabs,
 } from "@/components/mobile/MobilePrimitives";
+import { StudentProfileModal } from "@/components/mobile/StudentProfileModal";
+import {
+  buildStudentProfileCardData,
+  type StudentProfileCardData,
+} from "@/lib/portal/student-profile-card";
 
 interface CategoryConfig {
   id: string;
@@ -37,6 +42,7 @@ export function MobileInstructorStudentDetail() {
   });
   const [savingProgress, setSavingProgress] = useState(false);
   const [progressMsg, setProgressMsg] = useState<string | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const fetchStudentDetail = useCallback(async () => {
     const [sRes, pRes] = await Promise.all([
@@ -121,6 +127,21 @@ export function MobileInstructorStudentDetail() {
     }
   }
 
+  const profileCardData = useMemo<StudentProfileCardData | null>(() => {
+    if (!student) return null;
+    if (student.profileCard) return student.profileCard;
+    return buildStudentProfileCardData({
+      id: student.id,
+      fullName: student.user.fullName,
+      avatarUrl: student.user.avatarUrl,
+      address: student.address,
+      course: student.course,
+      bookings: student.bookings,
+      twoWheelerTestDate: student.twoWheelerTestDate,
+      fourWheelerTestDate: student.fourWheelerTestDate,
+    });
+  }, [student]);
+
   if (loading) return <LoadingState label="Loading student record..." />;
   if (error || !student) return <ErrorState message={error ?? "Student not found"} onRetry={load} />;
 
@@ -140,15 +161,37 @@ export function MobileInstructorStudentDetail() {
       {/* Student Header Card (No payment data exposed) */}
       <div className="veena-panel p-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-[#1E5BB8]">{student.studentCode}</p>
-            <h1 className="text-lg font-semibold text-[#102B50] truncate">
-              {student.user.fullName}
-            </h1>
-            <p className="text-xs text-[#4E607A]">
-              {student.course?.name ?? "Course pending"}
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setProfileModalOpen(true)}
+            data-testid="instructor-detail-profile-bar-trigger"
+            aria-label={`View expanded profile for ${student.user.fullName}`}
+            className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-2xl transition active:scale-[0.99]"
+          >
+            <div className="h-11 w-11 rounded-2xl bg-[#E6F0FD] border border-[#1E5BB8]/20 flex items-center justify-center overflow-hidden shrink-0">
+              {student.user.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={student.user.avatarUrl}
+                  alt={student.user.fullName}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-sm font-semibold text-[#102B50]">
+                  {student.user.fullName.charAt(0).toUpperCase()}
+                </span>
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-[#1E5BB8]">{student.studentCode}</p>
+              <h1 className="text-lg font-semibold text-[#102B50] truncate">
+                {student.user.fullName}
+              </h1>
+              <p className="text-xs text-[#4E607A] truncate">
+                {student.course?.name ?? "Course pending"}
+              </p>
+            </div>
+          </button>
           <a
             href={`tel:${student.user.phone}`}
             className="h-10 w-10 rounded-xl veena-btn-secondary flex items-center justify-center shrink-0"
@@ -345,6 +388,12 @@ export function MobileInstructorStudentDetail() {
           </button>
         </form>
       </MobileBottomSheet>
+
+      <StudentProfileModal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        profile={profileCardData}
+      />
     </div>
   );
 }

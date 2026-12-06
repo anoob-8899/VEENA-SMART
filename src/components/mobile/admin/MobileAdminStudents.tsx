@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import {
   Check,
   ChevronLeft,
@@ -13,16 +12,21 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { EmptyState, ErrorState } from "@/components/ui/CommonStates";
 import { MobileBottomSheet, MobilePageHeader } from "@/components/mobile/MobilePrimitives";
-import { getInitials } from "@/lib/portal/format";
+import { MiniProfileCardSkeleton } from "@/components/profile/MiniProfileCard";
+import { StudentMiniProfileCard } from "@/components/profile/StudentMiniProfileCard";
+import type { StudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 interface StudentRow {
   id: string;
   studentCode: string;
   status: string;
   registrationDate: string;
+  approvedAt?: string | null;
+  address?: string | null;
+  twoWheelerTestDate?: string | null;
+  fourWheelerTestDate?: string | null;
   user: {
     fullName: string;
     email: string;
@@ -30,8 +34,15 @@ interface StudentRow {
     avatarUrl?: string | null;
     isActive: boolean;
   };
-  course?: { id: string; name: string } | null;
+  course?: {
+    id: string;
+    name: string;
+    vehicleCategory?: string | null;
+    hPracticeSessions?: number | null;
+    roadPracticeSessions?: number | null;
+  } | null;
   assignedInstructor?: { id: string; user: { fullName: string } } | null;
+  profileCard?: StudentProfileCardData;
   paymentSummary?: {
     outstandingBalance: number;
     paymentStatus: string;
@@ -355,83 +366,50 @@ export function MobileAdminStudents() {
       )}
 
       {loading ? (
-        <LoadingState label="Loading students..." />
+        <MiniProfileCardSkeleton count={3} />
       ) : error ? (
         <ErrorState message={error} onRetry={loadStudents} />
       ) : students.length === 0 ? (
         <EmptyState title="No Students Found" description="Adjust filters or register a new student." />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {students.map((stu) => (
-            <div key={stu.id} className="veena-card p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-center gap-3 min-w-0">
-                  {stu.user.avatarUrl ? (
-                    <div
-                      className="h-10 w-10 rounded-full bg-cover bg-center border border-white shrink-0"
-                      style={{ backgroundImage: `url(${stu.user.avatarUrl})` }}
-                    />
-                  ) : (
-                    <div className="h-10 w-10 rounded-full bg-[#E6F0FD] text-[#102B50] flex items-center justify-center text-xs font-semibold shrink-0">
-                      {getInitials(stu.user.fullName)}
+            <StudentMiniProfileCard
+              key={stu.id}
+              student={stu}
+              profileHref={`/admin/students/${stu.id}`}
+              testId={`mobile-admin-student-card-${stu.id}`}
+              footerSlot={
+                stu.status === "PENDING" ? (
+                  <div className="veena-card px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[#4E607A] truncate">
+                      {stu.studentCode} • Pending review
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => approveStudent(stu.id)}
+                        className="min-h-[36px] px-3 rounded-full bg-[#E6F0FD] text-[#102B50] text-xs font-semibold inline-flex items-center gap-1"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRejectTarget({ id: stu.id, name: stu.user.fullName });
+                          setRejectReason("");
+                        }}
+                        className="min-h-[36px] px-3 rounded-full bg-red-50 text-[#C84B47] text-xs font-semibold inline-flex items-center gap-1"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Reject
+                      </button>
                     </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#102B50] truncate">
-                      {stu.user.fullName}
-                    </p>
-                    <p className="text-[11px] text-[#4E607A] truncate">
-                      {stu.studentCode} • {stu.user.phone}
-                    </p>
                   </div>
-                </div>
-                <StatusBadge status={stu.status} />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-[11px] text-[#4E607A] bg-[#F0F5FC]/70 rounded-xl p-2.5">
-                <p className="truncate">
-                  Course: <span className="font-semibold text-[#102B50]">{stu.course?.name ?? "None"}</span>
-                </p>
-                <p className="truncate">
-                  Instr:{" "}
-                  <span className="font-semibold text-[#102B50]">
-                    {stu.assignedInstructor?.user.fullName ?? "Unassigned"}
-                  </span>
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {stu.status === "PENDING" && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => approveStudent(stu.id)}
-                      className="min-h-[36px] px-3 rounded-xl bg-[#E6F0FD] text-[#102B50] text-xs font-semibold inline-flex items-center gap-1"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRejectTarget({ id: stu.id, name: stu.user.fullName });
-                        setRejectReason("");
-                      }}
-                      className="min-h-[36px] px-3 rounded-xl bg-red-50 text-[#C84B47] text-xs font-semibold inline-flex items-center gap-1"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Reject
-                    </button>
-                  </>
-                )}
-                <Link
-                  href={`/admin/students/${stu.id}`}
-                  className="flex-1 min-h-[36px] inline-flex items-center justify-center veena-btn-primary text-xs font-semibold"
-                >
-                  Edit &amp; Manage Record
-                </Link>
-              </div>
-            </div>
+                ) : undefined
+              }
+            />
           ))}
 
           {/* Mobile Pagination */}

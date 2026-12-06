@@ -58,7 +58,7 @@ interface PracticeSessionRow {
     name: string;
     sessionType: "H_PRACTICE" | "ROAD_PRACTICE" | "BASICS" | "MOCK_TEST";
     defaultDurationMinutes: number;
-  };
+  } | null;
   instructor: { id: string; user: { fullName: string } };
   vehicle?: { id: string; registrationNumber: string; makeModel: string } | null;
   bookings: Array<{ id: string; status: string }>;
@@ -291,6 +291,7 @@ export function DesktopStudentBookings() {
   });
 
   const availableSessions = practiceSessions.filter((ps) => {
+    if (!ps.practiceType) return false;
     if (activeTab === "H_PRACTICE") return ps.practiceType.sessionType === "H_PRACTICE";
     if (activeTab === "ROAD_PRACTICE") return ps.practiceType.sessionType === "ROAD_PRACTICE";
     return true;
@@ -529,7 +530,8 @@ export function DesktopStudentBookings() {
                     ["CONFIRMED", "PENDING"].includes(b.status)
                   ).length;
                   const waitCount = ps.bookings.filter((b) => b.status === "WAITING").length;
-                  const isH = ps.practiceType.sessionType === "H_PRACTICE";
+                  const practiceType = ps.practiceType!;
+                  const isH = practiceType.sessionType === "H_PRACTICE";
                   const isFull = activeCount >= ps.capacity;
 
                   return (
@@ -540,7 +542,7 @@ export function DesktopStudentBookings() {
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-[#1E5BB8]">
-                            {ps.sessionCode} • {ps.practiceType.name}
+                            {ps.sessionCode} • {practiceType.name}
                           </span>
                           <span className="text-[11px] font-semibold text-[#4E607A]">
                             {isFull
@@ -563,7 +565,7 @@ export function DesktopStudentBookings() {
                         disabled={submitting || (!isH && isFull)}
                         onClick={() =>
                           submitBooking({
-                            sessionType: ps.practiceType.sessionType,
+                            sessionType: practiceType.sessionType,
                             scheduledDate: ps.scheduledDate.slice(0, 10),
                             startTime: ps.startTime,
                             endTime: ps.endTime,

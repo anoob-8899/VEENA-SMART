@@ -1,16 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Edit3, FileText, KeyRound, Plus, Star } from "lucide-react";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { Copy, Edit3, FileText, KeyRound, Plus, Search } from "lucide-react";
+import { EmptyState, ErrorState } from "@/components/ui/CommonStates";
 import {
   MobileBottomSheet,
   MobileDocumentManager,
   MobilePageHeader,
   MobilePhotoManager,
 } from "@/components/mobile/MobilePrimitives";
-import { getInitials } from "@/lib/portal/format";
+import { MiniProfileCardSkeleton } from "@/components/profile/MiniProfileCard";
+import { InstructorMiniProfileCard } from "@/components/profile/InstructorMiniProfileCard";
 
 interface InstructorRow {
   id: string;
@@ -26,11 +26,13 @@ interface InstructorRow {
   ratingAverage: number;
   reviewCount: number;
   user: { id: string; fullName: string; email: string; phone: string; avatarUrl?: string | null };
-  _count: { students: number; bookings: number };
+  vehicles?: Array<{ id: string }>;
+  _count: { students: number; vehicles?: number; bookings: number };
 }
 
 export function MobileAdminInstructors() {
   const [instructors, setInstructors] = useState<InstructorRow[]>([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -244,23 +246,46 @@ export function MobileAdminInstructors() {
     });
   }
 
+  const filteredInstructors = instructors.filter((inst) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      inst.user.fullName.toLowerCase().includes(q) ||
+      inst.instructorCode.toLowerCase().includes(q) ||
+      inst.user.phone.toLowerCase().includes(q) ||
+      inst.vehicleCategories.some((c) => c.toLowerCase().includes(q))
+    );
+  });
+
   return (
     <div className="space-y-4" data-testid="mobile-admin-instructors">
       <MobilePageHeader
         title="Instructors"
         subtitle="Edit details, credentials, photos, and licence docs."
         action={
-          <button
-            type="button"
-            onClick={() => {
-              setActionError(null);
-              setCreateOpen(true);
-            }}
-            className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 veena-btn-primary text-xs font-semibold"
-          >
-            <Plus className="h-4 w-4" />
-            Add Instructor
-          </button>
+          <div className="space-y-2 w-full">
+            <button
+              type="button"
+              onClick={() => {
+                setActionError(null);
+                setCreateOpen(true);
+              }}
+              className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 veena-btn-primary text-xs font-semibold"
+            >
+              <Plus className="h-4 w-4" />
+              Add Instructor
+            </button>
+            <div className="relative w-full">
+              <Search className="h-4 w-4 text-[#7C8CA3] absolute left-3 top-2.5" />
+              <input
+                type="search"
+                placeholder="Search instructors..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 veena-input text-xs"
+              />
+            </div>
+          </div>
         }
       />
 
@@ -305,102 +330,83 @@ export function MobileAdminInstructors() {
       )}
 
       {loading ? (
-        <LoadingState label="Loading instructors..." />
+        <MiniProfileCardSkeleton count={2} />
       ) : error ? (
         <ErrorState message={error} onRetry={load} />
-      ) : instructors.length === 0 ? (
-        <EmptyState title="No Instructors" description="Tap Add Instructor above." />
+      ) : filteredInstructors.length === 0 ? (
+        <EmptyState
+          title="No Instructors Found"
+          description={search.trim() ? "Adjust your search query." : "Tap Add Instructor above."}
+        />
       ) : (
-        <div className="space-y-3">
-          {instructors.map((inst) => (
-            <div key={inst.id} className="veena-card p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-center gap-3 min-w-0">
-                  {inst.user.avatarUrl ? (
-                    <div
-                      className="h-11 w-11 rounded-2xl bg-cover bg-center border border-white shrink-0"
-                      style={{ backgroundImage: `url(${inst.user.avatarUrl})` }}
-                    />
-                  ) : (
-                    <div className="h-11 w-11 rounded-2xl bg-[#E6F0FD] text-[#102B50] flex items-center justify-center text-xs font-semibold shrink-0">
-                      {getInitials(inst.user.fullName)}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#102B50] truncate">
-                      {inst.user.fullName}
-                    </p>
-                    <p className="text-[11px] text-[#4E607A]">
-                      {inst.instructorCode} • {inst.experienceYears} yrs • {inst._count.students} students
-                    </p>
+        <div className="space-y-4">
+          {filteredInstructors.map((inst) => (
+            <InstructorMiniProfileCard
+              key={inst.id}
+              instructor={inst}
+              profileHref={`/instructors/${inst.id}?from=admin`}
+              testId={`mobile-admin-instructor-card-${inst.id}`}
+              footerSlot={
+                <div className="veena-card p-3 space-y-2.5">
+                  <div className="grid grid-cols-3 gap-2 text-[11px] bg-[#F0F5FC]/75 rounded-xl p-2">
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-[#102B50]">
+                      <input
+                        type="checkbox"
+                        checked={inst.isAvailable}
+                        onChange={(e) => toggleField(inst.id, "isAvailable", e.target.checked)}
+                        className="accent-[#1E5BB8]"
+                      />
+                      Available
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-[#102B50]">
+                      <input
+                        type="checkbox"
+                        checked={inst.canEditProfile}
+                        onChange={(e) => toggleField(inst.id, "canEditProfile", e.target.checked)}
+                        className="accent-[#1E5BB8]"
+                      />
+                      Can Edit
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-[#102B50]">
+                      <input
+                        type="checkbox"
+                        checked={inst.isActive}
+                        onChange={(e) => toggleField(inst.id, "isActive", e.target.checked)}
+                        className="accent-[#1E5BB8]"
+                      />
+                      Active
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(inst)}
+                      className="min-h-[38px] veena-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDocsTarget(inst)}
+                      className="min-h-[38px] veena-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1"
+                    >
+                      <FileText className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                      Photo/Docs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => resetPassword(inst)}
+                      className="min-h-[38px] veena-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1"
+                    >
+                      <KeyRound className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                      Reset PW
+                    </button>
                   </div>
                 </div>
-                <div className="flex flex-col items-end gap-1 shrink-0">
-                  <StatusBadge status={inst.isActive ? "ACTIVE" : "INACTIVE"} />
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C48A20]">
-                    <Star className="h-3 w-3 fill-current" />
-                    {inst.ratingAverage.toFixed(1)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-[11px] bg-[#F0F5FC]/75 rounded-xl p-2.5">
-                <label className="inline-flex items-center gap-1.5 font-semibold text-[#102B50]">
-                  <input
-                    type="checkbox"
-                    checked={inst.isAvailable}
-                    onChange={(e) => toggleField(inst.id, "isAvailable", e.target.checked)}
-                    className="accent-[#1E5BB8]"
-                  />
-                  Available
-                </label>
-                <label className="inline-flex items-center gap-1.5 font-semibold text-[#102B50]">
-                  <input
-                    type="checkbox"
-                    checked={inst.canEditProfile}
-                    onChange={(e) => toggleField(inst.id, "canEditProfile", e.target.checked)}
-                    className="accent-[#1E5BB8]"
-                  />
-                  Can Edit
-                </label>
-                <label className="inline-flex items-center gap-1.5 font-semibold text-[#102B50]">
-                  <input
-                    type="checkbox"
-                    checked={inst.isActive}
-                    onChange={(e) => toggleField(inst.id, "isActive", e.target.checked)}
-                    className="accent-[#1E5BB8]"
-                  />
-                  Active
-                </label>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => openEdit(inst)}
-                  className="min-h-[38px] veena-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1"
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDocsTarget(inst)}
-                  className="min-h-[38px] veena-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[#1E5BB8]" />
-                  Photo/Docs
-                </button>
-                <button
-                  type="button"
-                  onClick={() => resetPassword(inst)}
-                  className="min-h-[38px] veena-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1"
-                >
-                  <KeyRound className="h-3.5 w-3.5 text-[#1E5BB8]" />
-                  Reset PW
-                </button>
-              </div>
-            </div>
+              }
+            />
           ))}
         </div>
       )}

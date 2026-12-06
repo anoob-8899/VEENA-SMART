@@ -1,18 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { Phone, Search } from "lucide-react";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { Search } from "lucide-react";
+import { EmptyState, ErrorState } from "@/components/ui/CommonStates";
 import { MobilePageHeader } from "@/components/mobile/MobilePrimitives";
+import { MiniProfileCardSkeleton } from "@/components/profile/MiniProfileCard";
+import { StudentMiniProfileCard } from "@/components/profile/StudentMiniProfileCard";
+import type { StudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 interface AssignedStudent {
   id: string;
   studentCode: string;
   status: string;
-  user: { fullName: string; phone: string; email: string };
-  course?: { name: string } | null;
+  approvedAt?: string | null;
+  address?: string | null;
+  twoWheelerTestDate?: string | null;
+  fourWheelerTestDate?: string | null;
+  user: { fullName: string; phone: string; email: string; avatarUrl?: string | null };
+  course?: {
+    name: string;
+    vehicleCategory?: string | null;
+    hPracticeSessions?: number;
+    roadPracticeSessions?: number;
+  } | null;
+  profileCard?: StudentProfileCardData;
 }
 
 export function MobileInstructorStudents() {
@@ -82,7 +93,7 @@ export function MobileInstructorStudents() {
       />
 
       {loading ? (
-        <LoadingState label="Loading assigned students..." />
+        <MiniProfileCardSkeleton count={3} />
       ) : error ? (
         <ErrorState message={error} onRetry={load} />
       ) : filtered.length === 0 ? (
@@ -91,38 +102,14 @@ export function MobileInstructorStudents() {
           description="Students assigned to you by the Admin will appear here."
         />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {filtered.map((stu) => (
-            <div key={stu.id} className="veena-card p-4 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="text-[11px] font-semibold text-[#1E5BB8]">
-                    {stu.studentCode}
-                  </span>
-                  <h2 className="text-sm font-semibold text-[#102B50] truncate">
-                    {stu.user.fullName}
-                  </h2>
-                  <p className="text-xs text-[#4E607A]">{stu.course?.name ?? "Course pending"}</p>
-                </div>
-                <StatusBadge status={stu.status} />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <Link
-                  href={`/instructor/students/${stu.id}`}
-                  className="flex-1 min-h-[38px] inline-flex items-center justify-center veena-btn-primary text-xs font-semibold"
-                >
-                  Open Record &amp; Progress
-                </Link>
-                <a
-                  href={`tel:${stu.user.phone}`}
-                  aria-label={`Call ${stu.user.fullName}`}
-                  className="min-h-[38px] px-3 veena-btn-secondary inline-flex items-center justify-center text-[#102B50]"
-                >
-                  <Phone className="h-4 w-4 text-[#1E5BB8]" />
-                </a>
-              </div>
-            </div>
+            <StudentMiniProfileCard
+              key={stu.id}
+              student={stu}
+              profileHref={`/instructor/students/${stu.id}`}
+              testId={`mobile-instructor-student-card-${stu.id}`}
+            />
           ))}
         </div>
       )}
