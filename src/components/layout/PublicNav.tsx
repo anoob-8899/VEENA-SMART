@@ -7,7 +7,7 @@ import { Menu, X } from "lucide-react";
 import { BrandHeader } from "./BrandHeader";
 
 const LINKS = [
-  { label: "Home", href: "/" },
+  { label: "Guest Home", href: "/guest" },
   { label: "About Us", href: "/about" },
   { label: "Courses", href: "/courses" },
   { label: "Instructors", href: "/instructors" },
@@ -45,10 +45,16 @@ export function PublicNav() {
 
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
           <Link
-            href="/login"
-            className="px-4 py-2 veena-btn-primary text-sm font-semibold whitespace-nowrap"
+            href="/guest"
+            className="px-4 py-2 veena-btn-secondary text-sm font-semibold whitespace-nowrap no-underline"
           >
-            Portal Sign In
+            Guest Mode
+          </Link>
+          <Link
+            href="/login"
+            className="px-4 py-2 veena-btn-primary text-sm font-semibold whitespace-nowrap no-underline"
+          >
+            Login
           </Link>
         </div>
 
@@ -78,13 +84,20 @@ export function PublicNav() {
               {item.label}
             </Link>
           ))}
-          <div className="pt-2">
+          <div className="pt-2 grid grid-cols-2 gap-2">
+            <Link
+              href="/guest"
+              onClick={() => setOpen(false)}
+              className="block text-center px-4 py-2.5 veena-btn-secondary text-sm font-semibold whitespace-nowrap no-underline"
+            >
+              Guest Mode
+            </Link>
             <Link
               href="/login"
               onClick={() => setOpen(false)}
-              className="block text-center px-4 py-2.5 veena-btn-primary text-sm font-semibold whitespace-nowrap"
+              className="block text-center px-4 py-2.5 veena-btn-primary text-sm font-semibold whitespace-nowrap no-underline"
             >
-              Portal Sign In
+              Login
             </Link>
           </div>
         </div>

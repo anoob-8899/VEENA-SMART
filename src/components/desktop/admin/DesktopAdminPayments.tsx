@@ -56,6 +56,11 @@ export function DesktopAdminPayments() {
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
+  const [savingPayment, setSavingPayment] = useState(false);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [creatingVoucher, setCreatingVoucher] = useState(false);
+  const [togglingVoucherId, setTogglingVoucherId] = useState<string | null>(null);
+  const [applyingDiscount, setApplyingDiscount] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState({
     studentId: "",
@@ -89,7 +94,7 @@ export function DesktopAdminPayments() {
   const fetchAll = useCallback(async () => {
     const [pRes, sRes, vRes] = await Promise.all([
       fetch("/api/payments"),
-      fetch("/api/admin/students"),
+      fetch("/api/admin/students?minimal=1"),
       fetch("/api/admin/vouchers"),
     ]);
     if (!pRes.ok) throw new Error("Failed to fetch payments.");
@@ -121,6 +126,23 @@ export function DesktopAdminPayments() {
     }
   }, [fetchAll]);
 
+  const refreshPayments = useCallback(async () => {
+    const pRes = await fetch("/api/payments");
+    if (pRes.ok) {
+      const json = (await pRes.json()) as { payments: PaymentRow[] };
+      setPayments(json.payments);
+    }
+  }, []);
+
+  const refreshVouchers = useCallback(async () => {
+    const vRes = await fetch("/api/admin/vouchers");
+    if (vRes.ok) {
+      const json = (await vRes.json()) as { vouchers: VoucherRow[]; discounts: DiscountRow[] };
+      setVouchers(json.vouchers ?? []);
+      setDiscounts(json.discounts ?? []);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetchAll()
@@ -146,22 +168,27 @@ export function DesktopAdminPayments() {
     e.preventDefault();
     setSubmitError(null);
     setSubmitSuccess(null);
-    const res = await fetch("/api/payments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...form,
-        amountPaid: Number(form.amountPaid),
-        totalCourseFee: Number(form.totalCourseFee),
-      }),
-    });
-    if (res.ok) {
-      setShowAdd(false);
-      setSubmitSuccess("Payment entry recorded.");
-      load();
-    } else {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-      setSubmitError(errJson.error ?? "Failed to record payment.");
+    setSavingPayment(true);
+    try {
+      const res = await fetch("/api/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          amountPaid: Number(form.amountPaid),
+          totalCourseFee: Number(form.totalCourseFee),
+        }),
+      });
+      if (res.ok) {
+        setShowAdd(false);
+        setSubmitSuccess("Payment entry recorded.");
+        await refreshPayments();
+      } else {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        setSubmitError(errJson.error ?? "Failed to record payment.");
+      }
+    } finally {
+      setSavingPayment(false);
     }
   }
 
@@ -169,76 +196,113 @@ export function DesktopAdminPayments() {
     e.preventDefault();
     setSubmitError(null);
     setSubmitSuccess(null);
-    const res = await fetch("/api/admin/vouchers", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: voucherForm.code,
-        title: voucherForm.title,
-        description: voucherForm.description || undefined,
-        discountType: voucherForm.discountType,
-        discountValue: Number(voucherForm.discountValue),
-        minCourseFee: Number(voucherForm.minCourseFee),
-        maxUses: voucherForm.maxUses ? Number(voucherForm.maxUses) : null,
-        validUntil: voucherForm.validUntil || null,
-      }),
-    });
-    const json = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      setSubmitError(json.error ?? "Failed to create voucher.");
-      return;
+    setCreatingVoucher(true);
+    try {
+      const res = await fetch("/api/admin/vouchers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: voucherForm.code,
+          title: voucherForm.title,
+          description: voucherForm.description || undefined,
+          discountType: voucherForm.discountType,
+          discountValue: Number(voucherForm.discountValue),
+          minCourseFee: Number(voucherForm.minCourseFee),
+          maxUses: voucherForm.maxUses ? Number(voucherForm.maxUses) : null,
+          validUntil: voucherForm.validUntil || null,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setSubmitError(json.error ?? "Failed to create voucher.");
+        return;
+      }
+      setVoucherForm({
+        code: "",
+        title: "",
+        description: "",
+        discountType: "FIXED",
+        discountValue: 500,
+        minCourseFee: 0,
+        maxUses: "",
+        validUntil: "",
+      });
+      setSubmitSuccess("Discount voucher created.");
+      await refreshVouchers();
+    } finally {
+      setCreatingVoucher(false);
     }
-    setVoucherForm({
-      code: "",
-      title: "",
-      description: "",
-      discountType: "FIXED",
-      discountValue: 500,
-      minCourseFee: 0,
-      maxUses: "",
-      validUntil: "",
-    });
-    setSubmitSuccess("Discount voucher created.");
-    load();
   }
 
   async function toggleVoucher(v: VoucherRow) {
     setSubmitError(null);
-    const res = await fetch("/api/admin/vouchers", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: v.id, isActive: !v.isActive }),
-    });
-    if (!res.ok) {
-      setSubmitError("Unable to update voucher status.");
-      return;
+    setTogglingVoucherId(v.id);
+    try {
+      const res = await fetch("/api/admin/vouchers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: v.id, isActive: !v.isActive }),
+      });
+      if (!res.ok) {
+        setSubmitError("Unable to update voucher status.");
+        return;
+      }
+      await refreshVouchers();
+    } finally {
+      setTogglingVoucherId(null);
     }
-    load();
   }
 
   async function handleApplyDiscount(e: React.FormEvent) {
     e.preventDefault();
     setSubmitError(null);
     setSubmitSuccess(null);
-    const res = await fetch("/api/admin/vouchers", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "APPLY_DISCOUNT",
-        studentId: discountForm.studentId,
-        voucherCode: discountForm.voucherCode || undefined,
-        reason: discountForm.reason,
-        discountAmount: Number(discountForm.discountAmount),
-      }),
-    });
-    const json = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      setSubmitError(json.error ?? "Failed to apply discount.");
-      return;
+    setApplyingDiscount(true);
+    try {
+      const res = await fetch("/api/admin/vouchers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "APPLY_DISCOUNT",
+          studentId: discountForm.studentId,
+          voucherCode: discountForm.voucherCode || undefined,
+          reason: discountForm.reason,
+          discountAmount: Number(discountForm.discountAmount),
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setSubmitError(json.error ?? "Failed to apply discount.");
+        return;
+      }
+      setDiscountForm({ studentId: "", voucherCode: "", reason: "", discountAmount: 500 });
+      setSubmitSuccess("Discount applied to student account.");
+      await refreshVouchers();
+    } finally {
+      setApplyingDiscount(false);
     }
-    setDiscountForm({ studentId: "", voucherCode: "", reason: "", discountAmount: 500 });
-    setSubmitSuccess("Discount applied to student account.");
-    load();
+  }
+
+  async function verifyPayment(paymentId: string) {
+    setSubmitError(null);
+    setSubmitSuccess(null);
+    setVerifyingId(paymentId);
+    try {
+      const res = await fetch("/api/payments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentId, status: "PAID", confirmBooking: true }),
+      });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        setSubmitError(json.error ?? "Unable to verify payment.");
+        return;
+      }
+      setSubmitSuccess("Payment verified and linked booking confirmed.");
+      await refreshPayments();
+    } finally {
+      setVerifyingId(null);
+    }
   }
 
   const netRevenue = payments.reduce((sum, p) => sum + (p.isRefund ? -p.amountPaid : p.amountPaid), 0);
@@ -387,8 +451,12 @@ export function DesktopAdminPayments() {
                 />
                 Record as Refund
               </label>
-              <button type="submit" className="px-4 py-2 veena-btn-primary text-xs font-semibold">
-                Save Entry
+              <button
+                type="submit"
+                disabled={savingPayment}
+                className="px-4 py-2 veena-btn-primary text-xs font-semibold disabled:opacity-60"
+              >
+                {savingPayment ? "Saving..." : "Save Entry"}
               </button>
             </form>
           )}
@@ -431,7 +499,19 @@ export function DesktopAdminPayments() {
                         </td>
                         <td className="py-3 px-4 text-[#4E607A]">{p.recordedBy.fullName}</td>
                         <td className="py-3 px-4">
-                          <StatusBadge status={p.status} />
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <StatusBadge status={p.status} />
+                            {p.status === "PENDING" && (
+                              <button
+                                type="button"
+                                disabled={verifyingId === p.id}
+                                onClick={() => verifyPayment(p.id)}
+                                className="px-2 py-1 rounded-lg bg-[#E6F0FD] text-[#102B50] font-semibold hover:bg-[#d7e8fc] disabled:opacity-60 transition"
+                              >
+                                {verifyingId === p.id ? "Verifying..." : "Verify & Mark Paid"}
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -522,8 +602,12 @@ export function DesktopAdminPayments() {
                   className="px-3 py-2 veena-input"
                 />
               </div>
-              <button type="submit" className="px-4 py-2 veena-btn-primary text-xs font-semibold">
-                Create Voucher
+              <button
+                type="submit"
+                disabled={creatingVoucher}
+                className="px-4 py-2 veena-btn-primary text-xs font-semibold disabled:opacity-60"
+              >
+                {creatingVoucher ? "Creating..." : "Create Voucher"}
               </button>
             </form>
 
@@ -594,8 +678,12 @@ export function DesktopAdminPayments() {
                   className="px-3 py-2 veena-input"
                 />
               </div>
-              <button type="submit" className="px-4 py-2 veena-btn-primary text-xs font-semibold">
-                Apply Discount
+              <button
+                type="submit"
+                disabled={applyingDiscount}
+                className="px-4 py-2 veena-btn-primary text-xs font-semibold disabled:opacity-60"
+              >
+                {applyingDiscount ? "Applying..." : "Apply Discount"}
               </button>
             </form>
           </div>
@@ -644,10 +732,15 @@ export function DesktopAdminPayments() {
                         <td className="py-3 px-4 text-right">
                           <button
                             type="button"
+                            disabled={togglingVoucherId === v.id}
                             onClick={() => toggleVoucher(v)}
-                            className="px-3 py-1 veena-btn-secondary text-xs font-semibold"
+                            className="px-3 py-1 veena-btn-secondary text-xs font-semibold disabled:opacity-60"
                           >
-                            {v.isActive ? "Deactivate" : "Activate"}
+                            {togglingVoucherId === v.id
+                              ? "Updating..."
+                              : v.isActive
+                              ? "Deactivate"
+                              : "Activate"}
                           </button>
                         </td>
                       </tr>

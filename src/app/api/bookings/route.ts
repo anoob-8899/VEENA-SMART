@@ -48,18 +48,26 @@ export async function GET(req: Request) {
     const instructorIdParam = url.searchParams.get("instructorId") ?? "";
     const vehicleIdParam = url.searchParams.get("vehicleId") ?? "";
     const search = url.searchParams.get("search")?.trim() ?? "";
+    const pageParam = url.searchParams.get("page");
+    const limitParam = url.searchParams.get("limit") ?? url.searchParams.get("pageSize");
+
+    const isPaginated = pageParam !== null;
+    const page = Math.max(1, Number(pageParam ?? "1") || 1);
+    const limit = Math.min(200, Math.max(1, Number(limitParam ?? (isPaginated ? "50" : "200")) || 200));
 
     let scopedInstructorId: string | null = null;
     let whereScope: Record<string, unknown> = {};
     if (session.role === "INSTRUCTOR") {
-      const inst = await prisma.instructorProfile.findUnique({ where: { userId: session.userId } });
-      if (!inst) return NextResponse.json({ bookings: [], hQueueSummary: [], hQueueHistory: [] });
-      scopedInstructorId = inst.id;
-      whereScope = { instructorId: inst.id };
+      if (!session.instructorProfile?.id) {
+        return NextResponse.json({ bookings: [], hQueueSummary: [], hQueueHistory: [] });
+      }
+      scopedInstructorId = session.instructorProfile.id;
+      whereScope = { instructorId: scopedInstructorId };
     } else if (session.role === "STUDENT") {
-      const stu = await prisma.studentProfile.findUnique({ where: { userId: session.userId } });
-      if (!stu) return NextResponse.json({ bookings: [], hQueueSummary: [], hQueueHistory: [] });
-      whereScope = { studentId: stu.id };
+      if (!session.studentProfile?.id) {
+        return NextResponse.json({ bookings: [], hQueueSummary: [], hQueueHistory: [] });
+      }
+      whereScope = { studentId: session.studentProfile.id };
     }
 
     let dateFilter: Record<string, Date> | undefined;
@@ -73,64 +81,94 @@ export async function GET(req: Request) {
       }
     }
 
-    const bookings = await prisma.booking.findMany({
-      where: {
-        ...whereScope,
-        ...(sessionType ? { sessionType: sessionType as never } : {}),
-        ...(status ? { status: status as never } : {}),
-        ...(dailyStatus ? { dailyStatus: dailyStatus as never } : {}),
-        ...(dateFilter ? { scheduledDate: dateFilter } : {}),
-        ...(instructorIdParam && session.role === "ADMIN" ? { instructorId: instructorIdParam } : {}),
-        ...(vehicleIdParam && session.role !== "STUDENT" ? { vehicleId: vehicleIdParam } : {}),
-        ...(search && session.role !== "STUDENT"
-          ? {
-              OR: [
-                { bookingCode: { contains: search, mode: "insensitive" } },
-                { student: { studentCode: { contains: search, mode: "insensitive" } } },
-                { student: { user: { fullName: { contains: search, mode: "insensitive" } } } },
-              ],
-            }
-          : {}),
-      },
-      include: {
-        student: {
-          select: {
-            id: true,
-            studentCode: true,
-            user: { select: { fullName: true, phone: true, avatarUrl: true } },
-          },
-        },
-        instructor: { include: { user: { select: { fullName: true } } } },
-        vehicle: { select: { id: true, registrationNumber: true, makeModel: true, status: true } },
-        practiceType: { select: { name: true, defaultDurationMinutes: true } },
-        attendance: { select: { id: true, status: true, acknowledgement: true, correctionNote: true } },
-        queueEntry: true,
-      },
-      orderBy: [{ scheduledDate: "asc" }, { startTime: "asc" }, { queuePosition: "asc" }],
-    });
-
     // Live H-practice track occupancy & queue summary for upcoming dates
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const activeHBookings = await prisma.booking.findMany({
-      where: {
-        sessionType: "H_PRACTICE",
-        scheduledDate: { gte: today },
-        status: { in: ["CONFIRMED", "PENDING", "WAITING"] },
-      },
-      select: {
-        id: true,
-        scheduledDate: true,
-        startTime: true,
-        endTime: true,
-        status: true,
-        dailyStatus: true,
-        queuePosition: true,
-        studentId: true,
-      },
-      orderBy: [{ scheduledDate: "asc" }, { startTime: "asc" }, { queuePosition: "asc" }],
-    });
+    const bookingWhere = {
+      ...whereScope,
+      ...(sessionType ? { sessionType: sessionType as never } : {}),
+      ...(status ? { status: status as never } : {}),
+      ...(dailyStatus ? { dailyStatus: dailyStatus as never } : {}),
+      ...(dateFilter ? { scheduledDate: dateFilter } : {}),
+      ...(instructorIdParam && session.role === "ADMIN" ? { instructorId: instructorIdParam } : {}),
+      ...(vehicleIdParam && session.role !== "STUDENT" ? { vehicleId: vehicleIdParam } : {}),
+      ...(search && session.role !== "STUDENT"
+        ? {
+            OR: [
+              { bookingCode: { contains: search, mode: "insensitive" as const } },
+              { guestName: { contains: search, mode: "insensitive" as const } },
+              { guestPhone: { contains: search, mode: "insensitive" as const } },
+              { student: { studentCode: { contains: search, mode: "insensitive" as const } } },
+              { student: { user: { fullName: { contains: search, mode: "insensitive" as const } } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [totalBookings, bookings, activeHBookings, hCapSetting, hQueueHistory] = await Promise.all([
+      isPaginated ? prisma.booking.count({ where: bookingWhere }) : Promise.resolve(0),
+      prisma.booking.findMany({
+        where: bookingWhere,
+        include: {
+          student: {
+            select: {
+              id: true,
+              studentCode: true,
+              user: { select: { fullName: true, phone: true } },
+            },
+          },
+          instructor: {
+            select: {
+              id: true,
+              instructorCode: true,
+              user: { select: { fullName: true } },
+            },
+          },
+          vehicle: { select: { id: true, registrationNumber: true, makeModel: true, status: true } },
+          practiceType: { select: { name: true, defaultDurationMinutes: true } },
+          attendance: { select: { id: true, status: true, acknowledgement: true, correctionNote: true } },
+          queueEntry: true,
+        },
+        orderBy: [{ scheduledDate: "asc" }, { startTime: "asc" }, { queuePosition: "asc" }],
+        ...(isPaginated ? { skip: (page - 1) * limit, take: limit } : { take: limit }),
+      }),
+      prisma.booking.findMany({
+        where: {
+          sessionType: "H_PRACTICE",
+          scheduledDate: { gte: today },
+          status: { in: ["CONFIRMED", "PENDING", "WAITING"] },
+        },
+        select: {
+          id: true,
+          scheduledDate: true,
+          startTime: true,
+          endTime: true,
+          status: true,
+          dailyStatus: true,
+          queuePosition: true,
+          studentId: true,
+        },
+        orderBy: [{ scheduledDate: "asc" }, { startTime: "asc" }, { queuePosition: "asc" }],
+      }),
+      prisma.schoolSetting.findUnique({ where: { key: "h_practice_capacity" } }),
+      session.role === "ADMIN" || (session.role === "INSTRUCTOR" && scopedInstructorId)
+        ? prisma.bookingQueue.findMany({
+            where: {
+              status: { in: ["PROMOTED", "CANCELLED", "EXPIRED"] },
+              ...(session.role === "INSTRUCTOR" && scopedInstructorId
+                ? { booking: { instructorId: scopedInstructorId } }
+                : {}),
+            },
+            orderBy: { updatedAt: "desc" },
+            take: 25,
+            include: {
+              student: { select: { studentCode: true, user: { select: { fullName: true } } } },
+              booking: { select: { bookingCode: true, status: true, dailyStatus: true } },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
     const slotMap = new Map<
       string,
@@ -162,31 +200,39 @@ export async function GET(req: Request) {
       slotMap.set(key, existing);
     }
 
-    const [hCapSetting, hQueueHistory] = await Promise.all([
-      prisma.schoolSetting.findUnique({ where: { key: "h_practice_capacity" } }),
-      session.role === "ADMIN" || (session.role === "INSTRUCTOR" && scopedInstructorId)
-        ? prisma.bookingQueue.findMany({
-            where: {
-              status: { in: ["PROMOTED", "CANCELLED", "EXPIRED"] },
-              ...(session.role === "INSTRUCTOR" && scopedInstructorId
-                ? { booking: { instructorId: scopedInstructorId } }
-                : {}),
-            },
-            orderBy: { updatedAt: "desc" },
-            take: 25,
-            include: {
-              student: { select: { studentCode: true, user: { select: { fullName: true } } } },
-              booking: { select: { bookingCode: true, status: true, dailyStatus: true } },
-            },
-          })
-        : Promise.resolve([]),
-    ]);
+    const normalizedBookings = bookings.map((b) => ({
+      ...b,
+      student: b.student ?? {
+        id: "",
+        studentCode: "GUEST",
+        user: {
+          fullName: b.guestName ?? "Guest Visitor",
+          phone: b.guestPhone ?? "",
+          avatarUrl: null,
+        },
+      },
+    }));
 
+    const normalizedQueueHistory = hQueueHistory.map((h) => ({
+      ...h,
+      student: h.student ?? {
+        studentCode: "GUEST",
+        user: { fullName: "Guest Visitor" },
+      },
+    }));
+
+    const effectiveTotal = isPaginated ? totalBookings : normalizedBookings.length;
     return NextResponse.json({
-      bookings,
+      bookings: normalizedBookings,
+      pagination: {
+        page,
+        pageSize: limit,
+        total: effectiveTotal,
+        totalPages: Math.max(1, Math.ceil(effectiveTotal / limit)),
+      },
       hPracticeCapacity: Math.max(1, Number(hCapSetting?.value ?? "1")),
       hQueueSummary: Array.from(slotMap.values()),
-      hQueueHistory,
+      hQueueHistory: normalizedQueueHistory,
     });
   } catch (err) {
     return handleApiError(err);
@@ -331,18 +377,20 @@ export async function POST(req: Request) {
       },
     });
 
-    const isWaiting = createdBooking.status === "WAITING";
-    await dispatchNotification({
-      userId: createdBooking.student.user.id,
-      title: isWaiting
-        ? `H-Practice Queue #${createdBooking.queuePosition}`
-        : `Booking Confirmed: ${bookingCode}`,
-      message: isWaiting
-        ? `H-practice track is currently occupied for ${parsed.data.startTime}. You are #${createdBooking.queuePosition} in the waiting queue.`
-        : `Your ${parsed.data.sessionType.replace("_", " ")} session (${bookingCode}) is confirmed for ${parsed.data.scheduledDate} at ${parsed.data.startTime}.`,
-      type: "BOOKING",
-      linkUrl: "/student/bookings",
-    });
+    if (createdBooking.student?.user?.id) {
+      const isWaiting = createdBooking.status === "WAITING";
+      await dispatchNotification({
+        userId: createdBooking.student.user.id,
+        title: isWaiting
+          ? `H-Practice Queue #${createdBooking.queuePosition}`
+          : `Booking Confirmed: ${bookingCode}`,
+        message: isWaiting
+          ? `H-practice track is currently occupied for ${parsed.data.startTime}. You are #${createdBooking.queuePosition} in the waiting queue.`
+          : `Your ${parsed.data.sessionType.replace("_", " ")} session (${bookingCode}) is confirmed for ${parsed.data.scheduledDate} at ${parsed.data.startTime}.`,
+        type: "BOOKING",
+        linkUrl: "/student/bookings",
+      });
+    }
 
     return NextResponse.json({ booking: createdBooking }, { status: 201 });
   } catch (err) {

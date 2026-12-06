@@ -67,7 +67,7 @@ export async function GET(req: Request) {
           b.sessionType,
           b.status,
           b.queuePosition ?? "",
-          b.student.user.fullName,
+          b.student?.user.fullName ?? b.guestName ?? "Guest Visitor",
           b.instructor.user.fullName,
           b.vehicle?.registrationNumber ?? "",
         ])

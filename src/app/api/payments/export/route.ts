@@ -34,16 +34,16 @@ export async function GET() {
     const rows = payments.map((p) => [
       p.receiptNumber,
       p.paymentDate.toISOString(),
-      p.student.studentCode,
-      p.student.user.fullName,
-      p.student.course?.name ?? "Unassigned",
+      p.student?.studentCode ?? "GUEST",
+      p.student?.user.fullName ?? p.guestName ?? "Guest Visitor",
+      p.student?.course?.name ?? (p.isGuest ? "Guest Practice Session" : "Unassigned"),
       p.isRefund ? -p.amountPaid : p.amountPaid,
       p.totalCourseFee,
       p.paymentMethod,
       p.transactionRef ?? "",
       p.status,
       p.isRefund ? "REFUND" : "PAYMENT",
-      p.recordedBy.fullName,
+      p.recordedBy?.fullName ?? "Guest Self-Checkout",
       p.notes ?? "",
     ]);
 
