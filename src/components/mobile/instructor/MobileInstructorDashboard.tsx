@@ -66,7 +66,7 @@ export function MobileInstructorDashboard() {
   const [togglingAvail, setTogglingAvail] = useState(false);
 
   const fetchDashboard = useCallback(async () => {
-    const res = await fetch("/api/instructor/dashboard");
+    const res = await fetch("/api/instructor/dashboard?scope=summary");
     if (!res.ok) throw new Error("Failed to load instructor dashboard.");
     return (await res.json()) as InstructorDashboardData;
   }, []);

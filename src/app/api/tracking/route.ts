@@ -110,14 +110,10 @@ export async function GET() {
     } else {
       let instructorFilter: { assignedInstructorId?: string } = {};
       if (session.role === "INSTRUCTOR") {
-        const inst = await prisma.instructorProfile.findUnique({
-          where: { userId: session.userId },
-          select: { id: true },
-        });
-        if (!inst) {
+        if (!session.instructorProfile?.id) {
           return NextResponse.json({ trackerConfig, vehicles: [] });
         }
-        instructorFilter = { assignedInstructorId: inst.id };
+        instructorFilter = { assignedInstructorId: session.instructorProfile.id };
       }
 
       const allVehicles = await prisma.vehicle.findMany({
@@ -129,8 +125,8 @@ export async function GET() {
         },
       });
 
-      for (const v of allVehicles) {
-        vehicles.push({
+      const resolvedVehicles = await Promise.all(
+        allVehicles.map(async (v) => ({
           id: v.id,
           registrationNumber: v.registrationNumber,
           makeModel: v.makeModel,
@@ -145,8 +141,9 @@ export async function GET() {
             trackerId: v.gpsTrackerId,
             latestStored: v.locations[0] ?? null,
           }),
-        });
-      }
+        }))
+      );
+      vehicles.push(...resolvedVehicles);
     }
 
     return NextResponse.json({ trackerConfig, vehicles });

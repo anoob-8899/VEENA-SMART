@@ -67,7 +67,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     }
 
     if (session.role === "STUDENT") {
-      if (existing.student.user.id !== session.userId) {
+      if (!existing.student || existing.student.user.id !== session.userId) {
         return NextResponse.json({ error: "Cannot modify another student's booking" }, { status: 403 });
       }
       if (!["APPROVED", "ACTIVE"].includes(existing.student.status)) {
@@ -191,13 +191,15 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
       await renumberHQueue(existing.scheduledDate, existing.startTime);
 
-      await dispatchNotification({
-        userId: existing.student.user.id,
-        title: `Called for H-Practice: ${existing.bookingCode}`,
-        message: `You have been called next for the H-practice track (${existing.startTime}-${existing.endTime}). Please report to the track.`,
-        type: "BOOKING",
-        linkUrl: "/student/bookings",
-      });
+      if (existing.student?.user?.id) {
+        await dispatchNotification({
+          userId: existing.student.user.id,
+          title: `Called for H-Practice: ${existing.bookingCode}`,
+          message: `You have been called next for the H-practice track (${existing.startTime}-${existing.endTime}). Please report to the track.`,
+          type: "BOOKING",
+          linkUrl: "/student/bookings",
+        });
+      }
 
       await recordAuditLog({
         actorId: session.userId,
@@ -385,13 +387,15 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
         await promoteNextInHQueue(existing.scheduledDate, existing.startTime);
       }
 
-      await dispatchNotification({
-        userId: existing.student.user.id,
-        title: `Booking Rescheduled: ${existing.bookingCode}`,
-        message: `Your session has been rescheduled to ${parsed.data.scheduledDate} at ${newStart}-${newEnd} (${updated.status}).`,
-        type: "BOOKING",
-        linkUrl: "/student/bookings",
-      });
+      if (existing.student?.user?.id) {
+        await dispatchNotification({
+          userId: existing.student.user.id,
+          title: `Booking Rescheduled: ${existing.bookingCode}`,
+          message: `Your session has been rescheduled to ${parsed.data.scheduledDate} at ${newStart}-${newEnd} (${updated.status}).`,
+          type: "BOOKING",
+          linkUrl: "/student/bookings",
+        });
+      }
 
       await recordAuditLog({
         actorId: session.userId,
@@ -612,51 +616,56 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     }
 
     // Dispatch relevant notifications
-    if (nextDailyStatus !== existing.dailyStatus) {
-      await dispatchNotification({
-        userId: existing.student.user.id,
-        title: `Session Update: ${nextDailyStatus}`,
-        message: `${DAILY_STATUS_LABELS[nextDailyStatus] ?? nextDailyStatus}${
-          parsed.data.dailyStatusNote ? ` — ${parsed.data.dailyStatusNote}` : ""
-        } (${existing.bookingCode}).`,
-        type: "BOOKING",
-        linkUrl: "/student/bookings",
-      });
-    } else if (nextStatus !== existing.status) {
-      await dispatchNotification({
-        userId: existing.student.user.id,
-        title: `Booking ${nextStatus}: ${existing.bookingCode}`,
-        message:
-          nextStatus === "COMPLETED"
-            ? `Your ${existing.sessionType.replace("_", " ")} session (${existing.bookingCode}) has been marked completed.`
-            : nextStatus === "CANCELLED"
-              ? `Your booking ${existing.bookingCode} was cancelled.${parsed.data.cancelledReason ? ` Reason: ${parsed.data.cancelledReason}` : ""}`
-              : `Your booking ${existing.bookingCode} status is now ${nextStatus}.`,
-        type: "BOOKING",
-        linkUrl: "/student/bookings",
-      });
+    const studentLabel = existing.student?.user?.fullName ?? existing.guestName ?? "Guest Visitor";
+    if (existing.student?.user?.id) {
+      if (nextDailyStatus !== existing.dailyStatus) {
+        await dispatchNotification({
+          userId: existing.student.user.id,
+          title: `Session Update: ${nextDailyStatus}`,
+          message: `${DAILY_STATUS_LABELS[nextDailyStatus] ?? nextDailyStatus}${
+            parsed.data.dailyStatusNote ? ` — ${parsed.data.dailyStatusNote}` : ""
+          } (${existing.bookingCode}).`,
+          type: "BOOKING",
+          linkUrl: "/student/bookings",
+        });
+      } else if (nextStatus !== existing.status) {
+        await dispatchNotification({
+          userId: existing.student.user.id,
+          title: `Booking ${nextStatus}: ${existing.bookingCode}`,
+          message:
+            nextStatus === "COMPLETED"
+              ? `Your ${existing.sessionType.replace("_", " ")} session (${existing.bookingCode}) has been marked completed.`
+              : nextStatus === "CANCELLED"
+                ? `Your booking ${existing.bookingCode} was cancelled.${parsed.data.cancelledReason ? ` Reason: ${parsed.data.cancelledReason}` : ""}`
+                : `Your booking ${existing.bookingCode} status is now ${nextStatus}.`,
+          type: "BOOKING",
+          linkUrl: "/student/bookings",
+        });
+      }
     }
 
     if (targetInstructorId !== existing.instructorId) {
       await Promise.all([
-        dispatchNotification({
-          userId: existing.student.user.id,
-          title: `Instructor Changed: ${updated.instructor.user.fullName}`,
-          message: `Instructor ${updated.instructor.user.fullName} has been assigned to your session ${existing.bookingCode}.`,
-          type: "ASSIGNMENT",
-          linkUrl: "/student/bookings",
-        }),
+        existing.student?.user?.id
+          ? dispatchNotification({
+              userId: existing.student.user.id,
+              title: `Instructor Changed: ${updated.instructor.user.fullName}`,
+              message: `Instructor ${updated.instructor.user.fullName} has been assigned to your session ${existing.bookingCode}.`,
+              type: "ASSIGNMENT",
+              linkUrl: "/student/bookings",
+            })
+          : Promise.resolve(),
         dispatchNotification({
           userId: updated.instructor.user.id,
           title: `Session Assigned: ${existing.bookingCode}`,
-          message: `You have been assigned to ${existing.student.user.fullName}'s ${existing.sessionType.replace("_", " ")} session (${existing.bookingCode}).`,
+          message: `You have been assigned to ${studentLabel}'s ${existing.sessionType.replace("_", " ")} session (${existing.bookingCode}).`,
           type: "ASSIGNMENT",
           linkUrl: "/instructor/schedule",
         }),
       ]);
     }
 
-    if (targetVehicleId && targetVehicleId !== existing.vehicleId && updated.vehicle) {
+    if (targetVehicleId && targetVehicleId !== existing.vehicleId && updated.vehicle && existing.student?.user?.id) {
       await dispatchNotification({
         userId: existing.student.user.id,
         title: `Vehicle Assigned: ${updated.vehicle.registrationNumber}`,
@@ -730,13 +739,15 @@ async function promoteNextInHQueue(scheduledDate: Date, startTime: string) {
 
     if (!promoted) return;
 
-    await dispatchNotification({
-      userId: nextInQueue.student.user.id,
-      title: "H-Practice Slot Ready — Your Turn!",
-      message: `The H-practice track is now open for your ${nextInQueue.startTime} booking (${nextInQueue.bookingCode}). Please report to the track.`,
-      type: "BOOKING",
-      linkUrl: "/student/bookings",
-    });
+    if (nextInQueue.student?.user?.id) {
+      await dispatchNotification({
+        userId: nextInQueue.student.user.id,
+        title: "H-Practice Slot Ready — Your Turn!",
+        message: `The H-practice track is now open for your ${nextInQueue.startTime} booking (${nextInQueue.bookingCode}). Please report to the track.`,
+        type: "BOOKING",
+        linkUrl: "/student/bookings",
+      });
+    }
 
     await renumberHQueue(scheduledDate, startTime);
   }
@@ -768,13 +779,15 @@ async function renumberHQueue(scheduledDate: Date, startTime: string) {
           data: { position: pos },
         });
       });
-      await dispatchNotification({
-        userId: item.student.user.id,
-        title: `H-Practice Queue Updated: #${pos}`,
-        message: `You moved up in the H-practice queue for ${item.startTime}. Your new position is #${pos}.`,
-        type: "BOOKING",
-        linkUrl: "/student/bookings",
-      });
+      if (item.student?.user?.id) {
+        await dispatchNotification({
+          userId: item.student.user.id,
+          title: `H-Practice Queue Updated: #${pos}`,
+          message: `You moved up in the H-practice queue for ${item.startTime}. Your new position is #${pos}.`,
+          type: "BOOKING",
+          linkUrl: "/student/bookings",
+        });
+      }
     }
   }
 }

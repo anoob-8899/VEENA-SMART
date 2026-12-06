@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ResponsiveExperience } from "@/components/layout/ResponsiveExperience";
-import { DesktopAdminOverview } from "@/components/desktop/admin/DesktopAdminOverview";
-import { MobileAdminOverview } from "@/components/mobile/admin/MobileAdminOverview";
+const DesktopAdminOverview = dynamic(() => import("@/components/desktop/admin/DesktopAdminOverview").then((m) => m.DesktopAdminOverview), { ssr: false });
+const MobileAdminOverview = dynamic(() => import("@/components/mobile/admin/MobileAdminOverview").then((m) => m.MobileAdminOverview), { ssr: false });
 
 export default function AdminOverviewPage() {
   return (

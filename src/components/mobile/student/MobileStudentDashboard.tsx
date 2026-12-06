@@ -81,7 +81,7 @@ export function MobileStudentDashboard() {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const fetchDashboard = useCallback(async () => {
-    const res = await fetch("/api/student/dashboard");
+    const res = await fetch("/api/student/dashboard?scope=summary");
     if (!res.ok) throw new Error("Failed to load student dashboard.");
     return (await res.json()) as StudentDashboardData;
   }, []);
@@ -142,7 +142,7 @@ export function MobileStudentDashboard() {
         return;
       }
       setQuickEditOpen(false);
-      await load();
+      applyData(await fetchDashboard());
     } catch {
       setSaveError("Network error while updating profile.");
     } finally {

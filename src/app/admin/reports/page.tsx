@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ResponsiveExperience } from "@/components/layout/ResponsiveExperience";
-import { DesktopAdminReports } from "@/components/desktop/admin/DesktopAdminReports";
-import { MobileAdminReports } from "@/components/mobile/admin/MobileAdminReports";
+const DesktopAdminReports = dynamic(() => import("@/components/desktop/admin/DesktopAdminReports").then((m) => m.DesktopAdminReports), { ssr: false });
+const MobileAdminReports = dynamic(() => import("@/components/mobile/admin/MobileAdminReports").then((m) => m.MobileAdminReports), { ssr: false });
 
 export default function AdminReportsPage() {
   return (

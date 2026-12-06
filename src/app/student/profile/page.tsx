@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ResponsiveExperience } from "@/components/layout/ResponsiveExperience";
-import { DesktopStudentProfile } from "@/components/desktop/student/DesktopStudentProfile";
-import { MobileStudentProfile } from "@/components/mobile/student/MobileStudentProfile";
+const DesktopStudentProfile = dynamic(() => import("@/components/desktop/student/DesktopStudentProfile").then((m) => m.DesktopStudentProfile), { ssr: false });
+const MobileStudentProfile = dynamic(() => import("@/components/mobile/student/MobileStudentProfile").then((m) => m.MobileStudentProfile), { ssr: false });
 
 export default function StudentProfilePage() {
   return (

@@ -56,15 +56,17 @@ export async function POST(req: Request) {
       );
     }
 
+    const isEmailLookup = rawIdentifier.includes("@");
     const user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: lowerIdentifier },
-          { userCode: { equals: rawIdentifier, mode: "insensitive" } },
-          { studentProfile: { is: { studentCode: { equals: rawIdentifier, mode: "insensitive" } } } },
-          { instructorProfile: { is: { instructorCode: { equals: rawIdentifier, mode: "insensitive" } } } },
-        ],
-      },
+      where: isEmailLookup
+        ? { email: lowerIdentifier }
+        : {
+            OR: [
+              { userCode: { equals: rawIdentifier, mode: "insensitive" } },
+              { studentProfile: { is: { studentCode: { equals: rawIdentifier, mode: "insensitive" } } } },
+              { instructorProfile: { is: { instructorCode: { equals: rawIdentifier, mode: "insensitive" } } } },
+            ],
+          },
       include: {
         studentProfile: {
           select: { id: true, studentCode: true, status: true },

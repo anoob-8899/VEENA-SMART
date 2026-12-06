@@ -79,6 +79,7 @@ export function DesktopAdminBookings() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<OpsTab>(() => {
     if (typeof window !== "undefined") {
@@ -131,7 +132,7 @@ export function DesktopAdminBookings() {
   const fetchAll = useCallback(async () => {
     const [bRes, sRes, iRes, vRes] = await Promise.all([
       fetch("/api/bookings"),
-      fetch("/api/admin/students"),
+      fetch("/api/admin/students?minimal=1"),
       fetch("/api/admin/instructors"),
       fetch("/api/admin/vehicles"),
     ]);
@@ -165,22 +166,24 @@ export function DesktopAdminBookings() {
   }, []);
 
   const load = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
-      const res = await fetchAll();
-      setBookings(res.bookings);
-      setHPracticeCapacity(res.hPracticeCapacity);
-      setHQueueHistory(res.hQueueHistory);
-      setStudents(res.students);
-      setInstructors(res.instructors);
-      setVehicles(res.vehicles);
+      const bRes = await fetch("/api/bookings");
+      if (!bRes.ok) throw new Error("Failed to load bookings.");
+      const bJson = (await bRes.json()) as {
+        bookings: BookingRow[];
+        hPracticeCapacity?: number;
+        hQueueHistory?: QueueHistoryRow[];
+      };
+      setBookings(bJson.bookings);
+      setHPracticeCapacity(bJson.hPracticeCapacity ?? 1);
+      setHQueueHistory(bJson.hQueueHistory ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error loading operations");
     } finally {
       setLoading(false);
     }
-  }, [fetchAll]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -210,19 +213,24 @@ export function DesktopAdminBookings() {
   async function patchBooking(id: string, payload: Record<string, unknown>, successMsg?: string) {
     setActionError(null);
     setActionSuccess(null);
-    const res = await fetch(`/api/bookings/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-      setActionError(errJson.error ?? "Could not update session.");
-      return false;
+    setActionBusyId(id);
+    try {
+      const res = await fetch(`/api/bookings/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(errJson.error ?? "Could not update session.");
+        return false;
+      }
+      if (successMsg) setActionSuccess(successMsg);
+      await load();
+      return true;
+    } finally {
+      setActionBusyId(null);
     }
-    if (successMsg) setActionSuccess(successMsg);
-    await load();
-    return true;
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -247,6 +255,10 @@ export function DesktopAdminBookings() {
   async function markAttendance(b: BookingRow, status: "PRESENT" | "ABSENT" | "LATE") {
     setActionError(null);
     setActionSuccess(null);
+    if (!b.student.id) {
+      setActionError("Guest practice bookings do not use student attendance records. Update booking status directly instead.");
+      return;
+    }
     const res = await fetch("/api/attendance", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -866,26 +878,29 @@ export function DesktopAdminBookings() {
                                     <>
                                       <button
                                         type="button"
+                                        disabled={actionBusyId === b.id}
                                         onClick={() =>
                                           patchBooking(b.id, { dailyStatus: "CALLED" }, "Student called.")
                                         }
-                                        className="px-2 py-1 rounded-lg bg-amber-50 text-[#9B6B16] text-[11px] font-semibold hover:bg-amber-100"
+                                        className="px-2 py-1 rounded-lg bg-amber-50 text-[#9B6B16] text-[11px] font-semibold hover:bg-amber-100 disabled:opacity-50"
                                         title="Call student"
                                       >
                                         Call
                                       </button>
                                       <button
                                         type="button"
+                                        disabled={actionBusyId === b.id}
                                         onClick={() =>
                                           patchBooking(b.id, { dailyStatus: "PRACTISING" }, "Session started.")
                                         }
-                                        className="px-2 py-1 rounded-lg bg-[#E6F0FD] text-[#102B50] text-[11px] font-semibold hover:bg-[#1E5BB8] hover:text-white"
+                                        className="px-2 py-1 rounded-lg bg-[#E6F0FD] text-[#102B50] text-[11px] font-semibold hover:bg-[#1E5BB8] hover:text-white disabled:opacity-50"
                                         title="Mark practising"
                                       >
                                         Start
                                       </button>
                                       <button
                                         type="button"
+                                        disabled={actionBusyId === b.id}
                                         onClick={() =>
                                           patchBooking(
                                             b.id,
@@ -893,10 +908,10 @@ export function DesktopAdminBookings() {
                                             "Session completed."
                                           )
                                         }
-                                        className="px-2 py-1 rounded-lg bg-[#1E5BB8] text-white text-[11px] font-semibold hover:bg-[#102B50]"
+                                        className="px-2 py-1 rounded-lg bg-[#1E5BB8] text-white text-[11px] font-semibold hover:bg-[#102B50] disabled:opacity-50"
                                         title="Complete session"
                                       >
-                                        Done
+                                        {actionBusyId === b.id ? "..." : "Done"}
                                       </button>
                                       <button
                                         type="button"

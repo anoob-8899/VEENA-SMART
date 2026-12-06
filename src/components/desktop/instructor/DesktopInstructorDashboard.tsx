@@ -76,7 +76,7 @@ export function DesktopInstructorDashboard() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchDashboard = useCallback(async () => {
-    const res = await fetch("/api/instructor/dashboard");
+    const res = await fetch("/api/instructor/dashboard?scope=summary");
     if (!res.ok) throw new Error("Failed to load instructor dashboard.");
     return (await res.json()) as InstructorDashboardData;
   }, []);
@@ -126,7 +126,7 @@ export function DesktopInstructorDashboard() {
       setActionError(errJson.error ?? "Unable to update session.");
       return;
     }
-    await load();
+    setData(await fetchDashboard());
   }
 
   if (loading) return <LoadingState label="Loading Instructor Dashboard..." />;

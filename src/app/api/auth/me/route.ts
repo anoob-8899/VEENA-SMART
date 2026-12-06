@@ -3,7 +3,10 @@ import { clearSessionCookie, getVerifiedSession } from "@/lib/auth";
 
 export async function GET() {
   try {
-    const { session, hasCookie } = await getVerifiedSession();
+    const { session, hasCookie } = await getVerifiedSession({
+      includeAvatar: true,
+      includeAssignedInstructor: true,
+    });
     if (!session) {
       if (hasCookie) {
         await clearSessionCookie();

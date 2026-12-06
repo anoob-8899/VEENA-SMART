@@ -1,12 +1,17 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, LogOut, Menu, X } from "lucide-react";
 import { BrandHeader } from "./BrandHeader";
 import { useIsMobileViewport } from "@/lib/viewport";
-import { MobilePortalBottomNav } from "@/components/mobile/MobilePortalNavigation";
+
+const MobilePortalBottomNav = dynamic(
+  () => import("@/components/mobile/MobilePortalNavigation").then((m) => m.MobilePortalBottomNav),
+  { ssr: false }
+);
 
 export interface NavItem {
   label: string;
@@ -66,6 +71,7 @@ export function PortalShell({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 title={item.label}
                 className={`flex items-center justify-center lg:justify-start gap-3 px-3 py-2.5 rounded-2xl text-sm transition-all duration-200 ${
                   active
@@ -133,6 +139,7 @@ export function PortalShell({
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={false}
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm transition ${
                       active
@@ -189,6 +196,7 @@ export function PortalShell({
           <div className="flex items-center gap-3">
             <Link
               href={notificationsHref}
+              prefetch={false}
               className="h-10 w-10 rounded-2xl veena-btn-secondary flex items-center justify-center text-[#102B50] hover:text-[#1E5BB8]"
               title="Notifications"
             >

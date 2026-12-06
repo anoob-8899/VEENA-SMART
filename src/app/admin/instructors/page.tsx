@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ResponsiveExperience } from "@/components/layout/ResponsiveExperience";
-import { DesktopAdminInstructors } from "@/components/desktop/admin/DesktopAdminInstructors";
-import { MobileAdminInstructors } from "@/components/mobile/admin/MobileAdminInstructors";
+const DesktopAdminInstructors = dynamic(() => import("@/components/desktop/admin/DesktopAdminInstructors").then((m) => m.DesktopAdminInstructors), { ssr: false });
+const MobileAdminInstructors = dynamic(() => import("@/components/mobile/admin/MobileAdminInstructors").then((m) => m.MobileAdminInstructors), { ssr: false });
 
 export default function AdminInstructorsPage() {
   return (

@@ -73,7 +73,7 @@ export function DesktopStudentDashboard() {
   const [error, setError] = useState<string | null>(null);
 
   async function fetchDashboard() {
-    const res = await fetch("/api/student/dashboard");
+    const res = await fetch("/api/student/dashboard?scope=summary");
     if (!res.ok) throw new Error("Failed to load student dashboard.");
     return (await res.json()) as StudentDashboardData;
   }

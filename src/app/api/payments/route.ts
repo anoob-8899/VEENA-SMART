@@ -19,33 +19,89 @@ const createPaymentSchema = z.object({
   parentPaymentId: z.string().optional(),
 });
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     // Security: Instructors are strictly excluded from payment records
     const session = await requireRole(["ADMIN", "STUDENT"]);
+    const url = new URL(req.url);
+    const pageParam = url.searchParams.get("page");
+    const limitParam = url.searchParams.get("limit") ?? url.searchParams.get("pageSize");
+    const statusParam = url.searchParams.get("status") ?? "";
+    const search = url.searchParams.get("search")?.trim() ?? "";
+
+    const isPaginated = pageParam !== null;
+    const page = Math.max(1, Number(pageParam ?? "1") || 1);
+    const limit = Math.min(200, Math.max(1, Number(limitParam ?? (isPaginated ? "50" : "200")) || 200));
 
     let whereScope: Record<string, unknown> = {};
     if (session.role === "STUDENT") {
-      const stu = await prisma.studentProfile.findUnique({ where: { userId: session.userId } });
-      if (!stu) return NextResponse.json({ payments: [] });
-      whereScope = { studentId: stu.id };
+      if (!session.studentProfile?.id) {
+        return NextResponse.json({
+          payments: [],
+          pagination: { page: 1, pageSize: limit, total: 0, totalPages: 1 },
+        });
+      }
+      whereScope = { studentId: session.studentProfile.id };
     }
 
-    const payments = await prisma.paymentRecord.findMany({
-      where: whereScope,
-      include: {
-        student: {
-          include: {
-            user: { select: { fullName: true, phone: true } },
-            course: { select: { name: true, feeAmount: true } },
-          },
-        },
-        recordedBy: { select: { fullName: true } },
-      },
-      orderBy: { paymentDate: "desc" },
-    });
+    const where = {
+      ...whereScope,
+      ...(statusParam ? { status: statusParam as never } : {}),
+      ...(search && session.role === "ADMIN"
+        ? {
+            OR: [
+              { receiptNumber: { contains: search, mode: "insensitive" as const } },
+              { transactionRef: { contains: search, mode: "insensitive" as const } },
+              { guestName: { contains: search, mode: "insensitive" as const } },
+              { student: { studentCode: { contains: search, mode: "insensitive" as const } } },
+              { student: { user: { fullName: { contains: search, mode: "insensitive" as const } } } },
+            ],
+          }
+        : {}),
+    };
 
-    return NextResponse.json({ payments });
+    const [total, payments] = await Promise.all([
+      isPaginated ? prisma.paymentRecord.count({ where }) : Promise.resolve(0),
+      prisma.paymentRecord.findMany({
+        where,
+        include: {
+          student: {
+            select: {
+              id: true,
+              studentCode: true,
+              user: { select: { fullName: true, phone: true } },
+              course: { select: { name: true, feeAmount: true } },
+            },
+          },
+          booking: { select: { id: true, bookingCode: true, status: true } },
+          recordedBy: { select: { fullName: true } },
+        },
+        orderBy: { paymentDate: "desc" },
+        ...(isPaginated ? { skip: (page - 1) * limit, take: limit } : { take: limit }),
+      }),
+    ]);
+
+    const normalizedPayments = payments.map((p) => ({
+      ...p,
+      student: p.student ?? {
+        id: "",
+        studentCode: "GUEST",
+        user: { fullName: p.guestName ?? "Guest Visitor", phone: p.guestPhone ?? "" },
+        course: null,
+      },
+      recordedBy: p.recordedBy ?? { fullName: "Guest Self-Checkout" },
+    }));
+
+    const effectiveTotal = isPaginated ? total : normalizedPayments.length;
+    return NextResponse.json({
+      payments: normalizedPayments,
+      pagination: {
+        page,
+        pageSize: limit,
+        total: effectiveTotal,
+        totalPages: Math.max(1, Math.ceil(effectiveTotal / limit)),
+      },
+    });
   } catch (err) {
     return handleApiError(err);
   }
@@ -118,15 +174,75 @@ export async function POST(req: Request) {
       },
     });
 
-    await dispatchNotification({
-      userId: payment.student.user.id,
-      title: payment.isRefund ? `Refund Processed (${receiptNumber})` : `Payment Recorded (${receiptNumber})`,
-      message: `${payment.isRefund ? "Refund" : "Payment"} of INR ${payment.amountPaid} via ${payment.paymentMethod} has been recorded.`,
-      type: "PAYMENT",
-      linkUrl: "/student/payments",
-    });
+    if (payment.student?.user?.id) {
+      await dispatchNotification({
+        userId: payment.student.user.id,
+        title: payment.isRefund ? `Refund Processed (${receiptNumber})` : `Payment Recorded (${receiptNumber})`,
+        message: `${payment.isRefund ? "Refund" : "Payment"} of INR ${payment.amountPaid} via ${payment.paymentMethod} has been recorded.`,
+        type: "PAYMENT",
+        linkUrl: "/student/payments",
+      });
+    }
 
     return NextResponse.json({ payment }, { status: 201 });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+const verifyPaymentSchema = z.object({
+  paymentId: z.string().min(1),
+  status: z.enum(["PAID", "PARTIAL", "PENDING", "REFUNDED"]),
+  confirmBooking: z.boolean().optional(),
+});
+
+export async function PATCH(req: Request) {
+  try {
+    const session = await requireRole(["ADMIN"]);
+    const body = await req.json();
+    const parsed = verifyPaymentSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid payment update payload." }, { status: 400 });
+    }
+
+    const existing = await prisma.paymentRecord.findUnique({
+      where: { id: parsed.data.paymentId },
+      include: { booking: { select: { id: true, status: true, bookingCode: true } } },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Payment record not found." }, { status: 404 });
+    }
+
+    const updated = await prisma.paymentRecord.update({
+      where: { id: existing.id },
+      data: {
+        status: parsed.data.status,
+        recordedById: existing.recordedById ?? session.userId,
+      },
+    });
+
+    if (
+      parsed.data.confirmBooking !== false &&
+      parsed.data.status === "PAID" &&
+      existing.booking &&
+      existing.booking.status === "PENDING"
+    ) {
+      await prisma.booking.update({
+        where: { id: existing.booking.id },
+        data: { status: "CONFIRMED" },
+      });
+    }
+
+    await recordAuditLog({
+      actorId: session.userId,
+      actorRole: session.role,
+      action: "PAYMENT_STATUS_VERIFIED",
+      entityType: "PaymentRecord",
+      entityId: updated.id,
+      details: { receiptNumber: updated.receiptNumber, status: updated.status },
+    });
+
+    return NextResponse.json({ payment: updated });
   } catch (err) {
     return handleApiError(err);
   }

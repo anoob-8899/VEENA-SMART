@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Eye, EyeOff, Lock, Phone, User } from "lucide-react";
+import { ArrowLeft, Compass, Eye, EyeOff, Lock, Phone, User } from "lucide-react";
 
 interface LoginClientProps {
   sessionExpired?: boolean;
@@ -32,6 +32,7 @@ export function LoginClient({ sessionExpired = false }: LoginClientProps) {
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     setLoading(true);
     try {
@@ -67,6 +68,7 @@ export function LoginClient({ sessionExpired = false }: LoginClientProps) {
 
   async function handleForgotSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (recoveryLoading) return;
     setRecoveryStatus(null);
     setRecoveryLoading(true);
     try {
@@ -107,234 +109,290 @@ export function LoginClient({ sessionExpired = false }: LoginClientProps) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-8 sm:py-12">
-      <div className="w-full max-w-md space-y-6">
-        <div className="veena-panel p-6 sm:p-8 space-y-6">
-          {/* Veena Branding & Existing Logo */}
-          <div className="flex flex-col items-center text-center space-y-3">
+    <div className="min-h-[100dvh] bg-[var(--veena-bg)] text-[var(--veena-text)] flex flex-col md:items-center md:justify-center md:px-6 md:py-10">
+      <div className="w-full flex-1 md:flex-initial md:max-w-5xl md:bg-[var(--veena-white)] md:rounded-[32px] md:border md:border-[var(--veena-border-subtle)] md:shadow-[0_16px_40px_-10px_rgba(16,43,80,0.10)] md:overflow-hidden flex flex-col md:grid md:grid-cols-12">
+        {/* Upper Header Section (Mobile: ~36dvh navy header with 28px rounded bottom; Desktop: left branded column) */}
+        <header className="relative w-full min-h-[33dvh] sm:min-h-[35dvh] md:min-h-[580px] md:col-span-5 rounded-b-[28px] md:rounded-none bg-gradient-to-br from-[#102B50] via-[#143566] to-[#1E5BB8] text-white px-6 pt-5 pb-6 md:p-8 flex flex-col justify-between overflow-hidden">
+          {/* Subtle Driving-Inspired Geometric Pattern (Steering Wheel & Road Markings) */}
+          <svg
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.09]"
+            viewBox="0 0 400 400"
+            fill="none"
+            preserveAspectRatio="xMidYMid slice"
+            aria-hidden="true"
+          >
+            {/* Outer steering wheel rings */}
+            <circle cx="320" cy="70" r="110" stroke="white" strokeWidth="14" />
+            <circle cx="320" cy="70" r="32" stroke="white" strokeWidth="10" />
+            <path d="M215 70H288M352 70H425M320 102V178" stroke="white" strokeWidth="12" strokeLinecap="round" />
+            {/* Curved road lane arcs */}
+            <path d="M-30 330C90 250 210 250 360 360" stroke="white" strokeWidth="3" strokeDasharray="16 14" />
+            <path d="M-30 365C95 285 215 285 365 395" stroke="white" strokeWidth="2" />
+          </svg>
+
+          <div className="relative z-10 flex items-center justify-between">
             <Link
               href="/"
-              className="inline-flex flex-col items-center gap-2.5 group no-underline"
-              aria-label="Veena Driving School Home"
+              aria-label="Back to welcome screen"
+              className="h-11 w-11 rounded-[12px] bg-white/12 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white no-underline"
             >
-              <div className="relative h-14 w-14 rounded-2xl bg-white border border-[#102B50]/10 p-1.5 flex items-center justify-center overflow-hidden shadow-[0_6px_18px_-4px_rgba(16,43,80,0.12)] transition-transform duration-200 group-hover:scale-[1.03]">
-                <Image
-                  src="/images/veena-logo.png"
-                  alt="Veena Driving School Logo"
-                  width={48}
-                  height={48}
-                  className="object-contain h-full w-full"
-                  priority
-                />
-              </div>
-              <div className="leading-tight">
-                <span className="block text-base font-bold tracking-tight text-[#102B50]">
-                  Veena Driving School
-                </span>
-                <span className="block text-[11px] font-medium text-[#4E607A]">
-                  Changanassery, Kerala
-                </span>
-              </div>
+              <ArrowLeft className="h-5 w-5" />
             </Link>
 
-            {mode === "signin" ? (
-              <div className="pt-1">
-                <h1 className="text-2xl sm:text-[26px] font-semibold tracking-tight text-[#102B50]">
-                  Welcome Back
-                </h1>
-                <p className="text-xs sm:text-sm text-[#4E607A] mt-1">
-                  Sign in with your assigned User ID and password.
-                </p>
-              </div>
-            ) : (
-              <div className="pt-1">
-                <h1 className="text-2xl font-semibold tracking-tight text-[#102B50]">
-                  Reset Password Request
-                </h1>
-                <p className="text-xs sm:text-sm text-[#4E607A] mt-1">
-                  Verify your User ID and phone number to notify the school office.
-                </p>
-              </div>
-            )}
+            <div className="flex items-center gap-2.5 bg-white/95 text-[#102B50] px-2.5 py-1.5 rounded-[12px] shadow-xs">
+              <Image
+                src="/images/veena-logo.png"
+                alt="Veena Driving School Logo"
+                width={26}
+                height={26}
+                className="object-contain h-6 w-6"
+                priority
+              />
+              <span className="text-xs font-bold tracking-tight pr-0.5">Veena Smart</span>
+            </div>
           </div>
 
-          {mode === "signin" ? (
-            <>
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-red-200/80 bg-red-50/90 px-4 py-3 text-xs font-medium text-[#C84B47]"
-                >
-                  {error}
-                </div>
+          <div className="relative z-10 space-y-2 pt-6 md:pt-0">
+            <h1 className="text-[32px] sm:text-[36px] font-bold tracking-tight leading-[1.15] text-white">
+              {mode === "signin" ? (
+                <>
+                  <span className="block font-medium text-white/90">Sign in to</span>
+                  <span className="block">Continue</span>
+                </>
+              ) : (
+                <>
+                  <span className="block font-medium text-white/90">Password</span>
+                  <span className="block">Recovery</span>
+                </>
               )}
+            </h1>
+            <p className="text-sm text-white/80 max-w-xs leading-relaxed">
+              {mode === "signin"
+                ? "Access your Student, Instructor, or Administrator portal with your office-issued credentials."
+                : "Submit your User ID and registered phone number to notify the school office."}
+            </p>
+          </div>
+        </header>
 
-              <form onSubmit={handleSignIn} className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="userId"
-                    className="block text-xs font-semibold text-[#102B50] mb-1.5"
-                  >
-                    User ID
-                  </label>
-                  <div className="relative">
-                    <User className="h-4 w-4 text-[#7C8CA3] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="userId"
-                      name="userId"
-                      type="text"
-                      required
-                      autoComplete="username"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      value={userId}
-                      onChange={(e) => setUserId(e.target.value)}
-                      placeholder="Enter your User ID or email"
-                      className="w-full pl-10 pr-3.5 py-2.5 veena-input text-sm"
-                    />
-                  </div>
+        {/* Lower Login Form */}
+        <main className="flex-1 md:col-span-7 flex flex-col justify-center px-6 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:px-10 md:py-10">
+          <div className="w-full max-w-[420px] mx-auto space-y-4 sm:space-y-5">
+            {mode === "signin" ? (
+              <>
+                <div className="space-y-1">
+                  <h2 className="text-[22px] sm:text-[24px] font-semibold tracking-tight text-[var(--veena-text)]">
+                    Sign in
+                  </h2>
+                  <p className="text-[13px] text-[var(--veena-text-secondary)]">
+                    Use your Student, Instructor, or Admin ID.
+                  </p>
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
+                {error && (
+                  <div
+                    role="alert"
+                    className="rounded-[12px] bg-[#C84B47]/10 border border-[#C84B47]/25 px-4 py-3 text-[13px] text-[#9E2E2B] font-medium"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <form onSubmit={handleSignIn} className="space-y-4">
+                  <div>
                     <label
-                      htmlFor="password"
-                      className="block text-xs font-semibold text-[#102B50]"
+                      htmlFor="userId"
+                      className="block text-[13px] font-semibold text-[var(--veena-text)] mb-1.5"
                     >
-                      Password
+                      User ID
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRecoveryUserId(userId);
-                        setRecoveryStatus(null);
-                        setMode("forgot");
-                      }}
-                      className="text-xs font-semibold text-[#1E5BB8] hover:text-[#102B50] transition"
-                    >
-                      Forgot Password?
-                    </button>
+                    <div className="relative">
+                      <User className="h-4 w-4 text-[var(--veena-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="userId"
+                        name="userId"
+                        type="text"
+                        required
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        value={userId}
+                        onChange={(e) => setUserId(e.target.value)}
+                        placeholder="Enter your ID"
+                        className="w-full h-[52px] rounded-[12px] bg-[var(--veena-surface)] border border-[var(--veena-border-subtle)] pl-11 pr-4 text-[15px] text-[var(--veena-text)] placeholder:text-[var(--veena-muted)] transition focus:outline-none focus:bg-[var(--veena-white)] focus:border-[var(--veena-accent)] focus:ring-3 focus:ring-[var(--veena-accent)]/15"
+                      />
+                    </div>
                   </div>
-                  <div className="relative">
-                    <Lock className="h-4 w-4 text-[#7C8CA3] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="password"
-                      name="password"
-                      type={showPassword ? "text" : "password"}
-                      required
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="w-full pl-10 pr-10 py-2.5 veena-input text-sm"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7C8CA3] hover:text-[#102B50] transition p-0.5"
-                    >
-                      {showPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="password"
+                        className="block text-[13px] font-semibold text-[var(--veena-text)]"
+                      >
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode("forgot");
+                          setError(null);
+                          setRecoveryStatus(null);
+                          setRecoveryUserId(userId);
+                        }}
+                        className="text-[12px] font-semibold text-[var(--veena-accent)] hover:text-[var(--veena-accent-hover)] transition cursor-pointer"
+                      >
+                        Forgot Password?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <Lock className="h-4 w-4 text-[var(--veena-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="password"
+                        name="password"
+                        type={showPassword ? "text" : "password"}
+                        required
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter your password"
+                        className="w-full h-[52px] rounded-[12px] bg-[var(--veena-surface)] border border-[var(--veena-border-subtle)] pl-11 pr-12 text-[15px] text-[var(--veena-text)] placeholder:text-[var(--veena-muted)] transition focus:outline-none focus:bg-[var(--veena-white)] focus:border-[var(--veena-accent)] focus:ring-3 focus:ring-[var(--veena-accent)]/15"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg flex items-center justify-center text-[var(--veena-text-secondary)] hover:text-[var(--veena-text)] hover:bg-white/70 transition cursor-pointer"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3 veena-btn-primary text-sm font-semibold disabled:opacity-60 cursor-pointer"
-                >
-                  {loading ? "Signing in..." : "Sign In"}
-                </button>
-              </form>
-            </>
-          ) : (
-            <div className="space-y-4">
-              {recoveryStatus && (
-                <div
-                  role="status"
-                  className={`rounded-xl border px-4 py-3 text-xs font-medium ${
-                    recoveryStatus.type === "ok"
-                      ? "border-[#1E5BB8]/25 bg-[#E6F0FD]/80 text-[#102B50]"
-                      : "border-red-200/80 bg-red-50/90 text-[#C84B47]"
-                  }`}
-                >
-                  {recoveryStatus.text}
-                </div>
-              )}
-
-              <form onSubmit={handleForgotSubmit} className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="recoveryUserId"
-                    className="block text-xs font-semibold text-[#102B50] mb-1.5"
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-[54px] rounded-[14px] bg-[var(--veena-accent)] hover:bg-[var(--veena-accent-hover)] active:scale-[0.99] text-white text-[16px] font-semibold transition-all duration-150 shadow-[0_6px_18px_-4px_rgba(30,91,184,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--veena-accent)] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    User ID
-                  </label>
-                  <div className="relative">
-                    <User className="h-4 w-4 text-[#7C8CA3] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="recoveryUserId"
-                      name="recoveryUserId"
-                      type="text"
-                      required
-                      value={recoveryUserId}
-                      onChange={(e) => setRecoveryUserId(e.target.value)}
-                      placeholder="Enter your User ID or email"
-                      className="w-full pl-10 pr-3.5 py-2.5 veena-input text-sm"
-                    />
-                  </div>
-                </div>
+                    {loading ? "Signing in..." : "Sign In"}
+                  </button>
+                </form>
 
-                <div>
-                  <label
-                    htmlFor="recoveryPhone"
-                    className="block text-xs font-semibold text-[#102B50] mb-1.5"
+                {/* Subtle divider + Guest Mode CTA */}
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <div className="h-px flex-1 bg-[var(--veena-border-subtle)]" />
+                    <span className="text-[12px] font-medium uppercase tracking-wider text-[var(--veena-muted)]">
+                      or
+                    </span>
+                    <div className="h-px flex-1 bg-[var(--veena-border-subtle)]" />
+                  </div>
+
+                  <Link
+                    href="/guest"
+                    className="w-full h-[52px] rounded-[14px] border border-[var(--veena-text)]/15 bg-[var(--veena-white)] hover:bg-[var(--veena-accent-soft)] text-[var(--veena-text)] text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--veena-accent)] no-underline"
                   >
-                    Registered Phone Number
-                  </label>
-                  <div className="relative">
-                    <Phone className="h-4 w-4 text-[#7C8CA3] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="recoveryPhone"
-                      name="recoveryPhone"
-                      type="tel"
-                      required
-                      value={recoveryPhone}
-                      onChange={(e) => setRecoveryPhone(e.target.value)}
-                      placeholder="Enter registered phone number"
-                      className="w-full pl-10 pr-3.5 py-2.5 veena-input text-sm"
-                    />
-                  </div>
+                    <Compass className="h-4 w-4 text-[var(--veena-accent)]" />
+                    Continue as Guest
+                  </Link>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={recoveryLoading}
-                  className="w-full py-3 veena-btn-primary text-sm font-semibold disabled:opacity-60 cursor-pointer"
-                >
-                  {recoveryLoading ? "Submitting request..." : "Request Password Reset"}
-                </button>
-              </form>
+                <p className="text-[12px] text-center text-[var(--veena-muted)] pt-1">
+                  All accounts are created and managed by the Veena Driving School office.
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <h2 className="text-[22px] sm:text-[24px] font-semibold tracking-tight text-[var(--veena-text)]">
+                    Request Password Reset
+                  </h2>
+                  <p className="text-[13px] text-[var(--veena-text-secondary)]">
+                    An office administrator will verify your identity and issue a temporary password.
+                  </p>
+                </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("signin");
-                  setRecoveryStatus(null);
-                }}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-[#1E5BB8] hover:text-[#102B50] transition"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back to Sign In
-              </button>
-            </div>
-          )}
-        </div>
+                {recoveryStatus && (
+                  <div
+                    role="status"
+                    className={`rounded-[12px] px-4 py-3 text-[13px] font-medium border ${
+                      recoveryStatus.type === "ok"
+                        ? "bg-[var(--veena-accent-soft)] border-[var(--veena-accent)]/25 text-[var(--veena-text)]"
+                        : "bg-[#C84B47]/10 border-[#C84B47]/25 text-[#9E2E2B]"
+                    }`}
+                  >
+                    {recoveryStatus.text}
+                  </div>
+                )}
+
+                <form onSubmit={handleForgotSubmit} className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="recoveryUserId"
+                      className="block text-[13px] font-semibold text-[var(--veena-text)] mb-1.5"
+                    >
+                      User ID
+                    </label>
+                    <div className="relative">
+                      <User className="h-4 w-4 text-[var(--veena-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="recoveryUserId"
+                        type="text"
+                        required
+                        autoComplete="username"
+                        value={recoveryUserId}
+                        onChange={(e) => setRecoveryUserId(e.target.value)}
+                        placeholder="Enter your ID"
+                        className="w-full h-[52px] rounded-[12px] bg-[var(--veena-surface)] border border-[var(--veena-border-subtle)] pl-11 pr-4 text-[15px] text-[var(--veena-text)] placeholder:text-[var(--veena-muted)] transition focus:outline-none focus:bg-[var(--veena-white)] focus:border-[var(--veena-accent)] focus:ring-3 focus:ring-[var(--veena-accent)]/15"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="recoveryPhone"
+                      className="block text-[13px] font-semibold text-[var(--veena-text)] mb-1.5"
+                    >
+                      Registered Phone Number
+                    </label>
+                    <div className="relative">
+                      <Phone className="h-4 w-4 text-[var(--veena-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="recoveryPhone"
+                        type="tel"
+                        required
+                        autoComplete="tel"
+                        value={recoveryPhone}
+                        onChange={(e) => setRecoveryPhone(e.target.value)}
+                        placeholder="Enter registered phone number"
+                        className="w-full h-[52px] rounded-[12px] bg-[var(--veena-surface)] border border-[var(--veena-border-subtle)] pl-11 pr-4 text-[15px] text-[var(--veena-text)] placeholder:text-[var(--veena-muted)] transition focus:outline-none focus:bg-[var(--veena-white)] focus:border-[var(--veena-accent)] focus:ring-3 focus:ring-[var(--veena-accent)]/15"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={recoveryLoading}
+                    className="w-full h-[54px] rounded-[14px] bg-[var(--veena-accent)] hover:bg-[var(--veena-accent-hover)] text-white text-[16px] font-semibold transition cursor-pointer disabled:opacity-60"
+                  >
+                    {recoveryLoading ? "Submitting Request..." : "Request Password Reset"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("signin");
+                      setRecoveryStatus(null);
+                    }}
+                    className="w-full h-[48px] rounded-[12px] border border-[var(--veena-border-subtle)] bg-[var(--veena-white)] hover:bg-[var(--veena-surface)] text-[var(--veena-text)] text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    Back to Sign In
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        </main>
       </div>
     </div>
   );

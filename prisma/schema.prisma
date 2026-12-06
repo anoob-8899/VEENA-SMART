@@ -284,8 +284,12 @@ model VehicleLocation {
 model Booking {
   id                   String             @id @default(cuid())
   bookingCode          String             @unique
-  studentId            String
-  student              StudentProfile     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentId            String?
+  student              StudentProfile?    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  isGuest              Boolean            @default(false)
+  guestName            String?
+  guestPhone           String?
+  guestEmail           String?
   instructorId         String
   instructor           InstructorProfile  @relation(fields: [instructorId], references: [id])
   vehicleId            String?
@@ -313,11 +317,13 @@ model Booking {
   attendance AttendanceRecord?
   review     InstructorReview?
   queueEntry BookingQueue?
+  payments   PaymentRecord[]
 
   @@index([scheduledDate, sessionType, status])
   @@index([studentId, status])
   @@index([instructorId, scheduledDate])
   @@index([vehicleId, scheduledDate])
+  @@index([isGuest, guestPhone, scheduledDate])
 }
 
 model AttendanceRecord {
@@ -372,26 +378,33 @@ model StudentProgress {
 }
 
 model PaymentRecord {
-  id              String         @id @default(cuid())
-  receiptNumber   String         @unique
-  studentId       String
-  student         StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  id              String          @id @default(cuid())
+  receiptNumber   String          @unique
+  studentId       String?
+  student         StudentProfile? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  bookingId       String?
+  booking         Booking?        @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  isGuest         Boolean         @default(false)
+  guestName       String?
+  guestPhone      String?
+  guestEmail      String?
   amountPaid      Int
   totalCourseFee  Int
   paymentMethod   PaymentMethod
   transactionRef  String?
   status          PaymentStatus
-  paymentDate     DateTime       @default(now())
-  recordedById    String
-  recordedBy      User           @relation(fields: [recordedById], references: [id])
+  paymentDate     DateTime        @default(now())
+  recordedById    String?
+  recordedBy      User?           @relation(fields: [recordedById], references: [id])
   notes           String?
-  isRefund        Boolean        @default(false)
+  isRefund        Boolean         @default(false)
   parentPaymentId String?
-  createdAt       DateTime       @default(now())
+  createdAt       DateTime        @default(now())
 
   discounts DiscountRecord[]
 
   @@index([studentId, paymentDate])
+  @@index([bookingId])
 }
 
 model InstructorReview {
@@ -491,11 +504,11 @@ model PracticeSession {
 }
 
 model BookingQueue {
-  id             String         @id @default(cuid())
-  bookingId      String         @unique
-  booking        Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  studentId      String
-  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  id             String          @id @default(cuid())
+  bookingId      String          @unique
+  booking        Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  studentId      String?
+  student        StudentProfile? @relation(fields: [studentId], references: [id], onDelete: Cascade)
   practiceTypeId String?
   practiceType   PracticeType?  @relation(fields: [practiceTypeId], references: [id])
   scheduledDate  DateTime

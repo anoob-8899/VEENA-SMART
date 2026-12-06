@@ -153,20 +153,21 @@ export async function createUserSessionAndCookie(params: {
   const forwardedFor = reqHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
 
-  const dbSession = await prisma.userSession.create({
-    data: {
-      userId: params.userId,
-      expiresAt,
-      userAgent,
-      ipAddress: forwardedFor,
-    },
-    select: { id: true },
-  });
-
-  await prisma.user.update({
-    where: { id: params.userId },
-    data: { lastLoginAt: new Date() },
-  });
+  const [dbSession] = await Promise.all([
+    prisma.userSession.create({
+      data: {
+        userId: params.userId,
+        expiresAt,
+        userAgent,
+        ipAddress: forwardedFor,
+      },
+      select: { id: true },
+    }),
+    prisma.user.update({
+      where: { id: params.userId },
+      data: { lastLoginAt: new Date() },
+    }),
+  ]);
 
   await setSessionCookie({
     userId: params.userId,
@@ -214,10 +215,15 @@ export async function invalidateAllUserSessions(userId: string): Promise<number>
   return updated.tokenVersion;
 }
 
-export async function getVerifiedSession(): Promise<{
+export async function getVerifiedSession(options?: {
+  includeAvatar?: boolean;
+  includeAssignedInstructor?: boolean;
+}): Promise<{
   session: VerifiedSession | null;
   hasCookie: boolean;
 }> {
+  const includeAvatar = options?.includeAvatar ?? false;
+  const includeAssignedInstructor = options?.includeAssignedInstructor ?? false;
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token) {
@@ -241,7 +247,7 @@ export async function getVerifiedSession(): Promise<{
           fullName: true,
           phone: true,
           role: true,
-          avatarUrl: true,
+          ...(includeAvatar ? { avatarUrl: true } : {}),
           isActive: true,
           tokenVersion: true,
           mustChangePassword: true,
@@ -252,13 +258,17 @@ export async function getVerifiedSession(): Promise<{
               status: true,
               courseId: true,
               assignedInstructorId: true,
-              assignedInstructor: {
-                select: {
-                  id: true,
-                  instructorCode: true,
-                  user: { select: { fullName: true } },
-                },
-              },
+              ...(includeAssignedInstructor
+                ? {
+                    assignedInstructor: {
+                      select: {
+                        id: true,
+                        instructorCode: true,
+                        user: { select: { fullName: true } },
+                      },
+                    },
+                  }
+                : {}),
             },
           },
           instructorProfile: {
@@ -309,9 +319,21 @@ export async function getVerifiedSession(): Promise<{
       role: user.role as AppRole,
       userCode: user.userCode ?? undefined,
       mustChangePassword: user.mustChangePassword,
-      avatarUrl: user.avatarUrl ?? null,
+      avatarUrl: ("avatarUrl" in user ? (user.avatarUrl as string | null) : null) ?? null,
       studentStatus: user.studentProfile?.status,
-      studentProfile: user.studentProfile,
+      studentProfile: user.studentProfile
+        ? {
+            ...user.studentProfile,
+            assignedInstructor:
+              "assignedInstructor" in user.studentProfile
+                ? (user.studentProfile.assignedInstructor as VerifiedSession["studentProfile"] extends infer T
+                    ? T extends { assignedInstructor: infer A }
+                      ? A
+                      : null
+                    : null)
+                : null,
+          }
+        : null,
       instructorProfile: user.instructorProfile,
     },
   };

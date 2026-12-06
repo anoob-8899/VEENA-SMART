@@ -41,14 +41,26 @@ function resolveDatabaseUrl(): string | undefined {
     }
 
     const parsed = new URL(effectiveUrl);
-    if (
-      parsed.hostname.includes("pooler.supabase.com") &&
-      (parsed.port || "5432") === "5432" &&
-      !parsed.searchParams.has("connection_limit")
-    ) {
-      parsed.searchParams.set("connection_limit", "1");
+    const isProduction = process.env.NODE_ENV === "production";
+    if (parsed.hostname.includes("pooler.supabase.com")) {
+      if (parsed.port === "6543" && !parsed.searchParams.has("pgbouncer")) {
+        parsed.searchParams.set("pgbouncer", "true");
+        modified = true;
+      }
+      if (!parsed.searchParams.has("connection_limit")) {
+        // Allow small concurrent query batches (Promise.all) without exhausting session pooler
+        parsed.searchParams.set("connection_limit", isProduction ? "3" : "5");
+        modified = true;
+      }
+      if (!parsed.searchParams.has("pool_timeout")) {
+        parsed.searchParams.set("pool_timeout", "15");
+        modified = true;
+      }
+      if (!parsed.searchParams.has("connect_timeout")) {
+        parsed.searchParams.set("connect_timeout", "10");
+        modified = true;
+      }
       effectiveUrl = parsed.toString();
-      modified = true;
     }
   } catch {
     // Fall back to standard environment DATABASE_URL
