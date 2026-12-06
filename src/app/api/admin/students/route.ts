@@ -2,20 +2,35 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, requireRole } from "@/lib/auth";
+import {
+  generateTemporaryPassword,
+  hashPassword,
+  requireRole,
+  validatePasswordStrength,
+} from "@/lib/auth";
 import { generateShortCode } from "@/lib/codes";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
+import { dispatchNotification } from "@/lib/integrations/notifications";
 
 const createStudentSchema = z.object({
-  fullName: z.string().min(2),
+  fullName: z.string().min(2).max(120),
   email: z.string().email(),
-  phone: z.string().min(8),
-  password: z.string().min(8).default("Student@Veena2026"),
-  address: z.string().optional(),
-  emergencyContact: z.string().optional(),
-  learnerLicenceNumber: z.string().optional(),
-  drivingLicenceNumber: z.string().optional(),
+  phone: z.string().min(8).max(20),
+  studentCode: z
+    .string()
+    .trim()
+    .min(4)
+    .max(32)
+    .regex(/^[A-Za-z0-9-]+$/, "Student ID may only contain letters, numbers, and hyphens")
+    .optional()
+    .or(z.literal("")),
+  password: z.string().max(100).optional(),
+  generateTempPassword: z.boolean().optional(),
+  address: z.string().max(300).optional(),
+  emergencyContact: z.string().max(120).optional(),
+  learnerLicenceNumber: z.string().max(60).optional(),
+  drivingLicenceNumber: z.string().max(60).optional(),
   courseId: z.string().optional(),
   assignedInstructorId: z.string().optional(),
   status: z.enum(["PENDING", "APPROVED", "ACTIVE"]).default("ACTIVE"),
@@ -49,7 +64,7 @@ function computePaymentSummary(
 
 export async function GET(req: Request) {
   try {
-    const session = await requireRole(["ADMIN", "INSTRUCTOR"]);
+    await requireRole(["ADMIN"]);
     const url = new URL(req.url);
     const search = url.searchParams.get("search")?.trim() ?? "";
     const status = url.searchParams.get("status") ?? "";
@@ -62,19 +77,7 @@ export async function GET(req: Request) {
     const pageParam = url.searchParams.get("page");
     const pageSizeParam = url.searchParams.get("pageSize");
 
-    let scopedInstructorId = instructorId;
-    if (session.role === "INSTRUCTOR") {
-      const inst = await prisma.instructorProfile.findUnique({
-        where: { userId: session.userId },
-      });
-      if (!inst) {
-        return NextResponse.json({
-          students: [],
-          pagination: { page: 1, pageSize: 10, total: 0, totalPages: 1 },
-        });
-      }
-      scopedInstructorId = inst.id;
-    }
+    const scopedInstructorId = instructorId;
 
     const registrationDateFilter: Prisma.DateTimeFilter = {};
     if (dateFrom) {
@@ -139,17 +142,13 @@ export async function GET(req: Request) {
           },
           course: true,
           assignedInstructor: { include: { user: { select: { fullName: true } } } },
-          ...(session.role === "ADMIN"
-            ? {
-                payments: {
-                  select: { amountPaid: true, isRefund: true, totalCourseFee: true, status: true },
-                  orderBy: { paymentDate: "desc" as const },
-                },
-                discounts: {
-                  select: { discountAmount: true },
-                },
-              }
-            : {}),
+          payments: {
+            select: { amountPaid: true, isRefund: true, totalCourseFee: true, status: true },
+            orderBy: { paymentDate: "desc" as const },
+          },
+          discounts: {
+            select: { discountAmount: true },
+          },
         },
         orderBy,
         ...(isPaginated ? { skip: (page - 1) * pageSize, take: pageSize } : {}),
@@ -157,17 +156,10 @@ export async function GET(req: Request) {
     ]);
 
     const students = rawStudents.map((stu) => {
-      if (session.role !== "ADMIN") {
-        return stu;
-      }
-      const stuWithFinancials = stu as typeof stu & {
-        payments?: Array<{ amountPaid: number; isRefund: boolean; totalCourseFee: number; status: string }>;
-        discounts?: Array<{ discountAmount: number }>;
-      };
       const paymentSummary = computePaymentSummary(
         stu.course?.feeAmount,
-        stuWithFinancials.payments ?? [],
-        stuWithFinancials.discounts ?? []
+        stu.payments ?? [],
+        stu.discounts ?? []
       );
       return {
         ...stu,
@@ -197,33 +189,89 @@ export async function POST(req: Request) {
     const body = await req.json();
     const parsed = createStudentSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid student payload", issues: parsed.error.flatten() }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid student payload", issues: parsed.error.flatten() },
+        { status: 400 }
+      );
     }
 
     const email = parsed.data.email.toLowerCase().trim();
-    const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing) {
-      return NextResponse.json({ error: "Email already registered." }, { status: 409 });
+    const existingEmail = await prisma.user.findUnique({ where: { email } });
+    if (existingEmail) {
+      return NextResponse.json({ error: "Email is already registered." }, { status: 409 });
     }
 
-    const studentCode = generateShortCode("VDS-STU");
-    const passwordHash = await hashPassword(parsed.data.password);
+    let temporaryPassword = parsed.data.password?.trim() ?? "";
+    if (parsed.data.generateTempPassword) {
+      temporaryPassword = generateTemporaryPassword(12);
+    } else if (!temporaryPassword) {
+      return NextResponse.json(
+        { error: "A temporary password is required (or select auto-generate)." },
+        { status: 400 }
+      );
+    } else {
+      const strengthError = validatePasswordStrength(temporaryPassword);
+      if (strengthError) {
+        return NextResponse.json({ error: strengthError }, { status: 400 });
+      }
+    }
+
+    const requestedCode = parsed.data.studentCode?.trim().toUpperCase();
+    const studentCode = requestedCode || generateShortCode("VDS-STU");
+    const [existingStuCode, existingUserCode] = await Promise.all([
+      prisma.studentProfile.findUnique({ where: { studentCode }, select: { id: true } }),
+      prisma.user.findUnique({ where: { userCode: studentCode }, select: { id: true } }),
+    ]);
+    if (existingStuCode || existingUserCode) {
+      return NextResponse.json(
+        { error: `Student ID "${studentCode}" is already assigned.` },
+        { status: 409 }
+      );
+    }
+
+    if (parsed.data.courseId) {
+      const course = await prisma.course.findFirst({
+        where: { id: parsed.data.courseId, isActive: true },
+        select: { id: true },
+      });
+      if (!course) {
+        return NextResponse.json({ error: "Selected course is invalid or inactive." }, { status: 400 });
+      }
+    }
+
+    if (parsed.data.assignedInstructorId) {
+      const inst = await prisma.instructorProfile.findFirst({
+        where: { id: parsed.data.assignedInstructorId, isActive: true },
+        select: { id: true },
+      });
+      if (!inst) {
+        return NextResponse.json(
+          { error: "Selected instructor is invalid or inactive." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const passwordHash = await hashPassword(temporaryPassword);
 
     const created = await prisma.user.create({
       data: {
         email,
+        userCode: studentCode,
         phone: parsed.data.phone.trim(),
         passwordHash,
         fullName: parsed.data.fullName.trim(),
         role: "STUDENT",
+        mustChangePassword: true,
+        isActive: true,
         studentProfile: {
           create: {
             studentCode,
             status: parsed.data.status,
-            address: parsed.data.address ?? null,
-            emergencyContact: parsed.data.emergencyContact ?? null,
-            learnerLicenceNumber: parsed.data.learnerLicenceNumber ?? null,
-            drivingLicenceNumber: parsed.data.drivingLicenceNumber ?? null,
+            address: parsed.data.address?.trim() || null,
+            emergencyContact: parsed.data.emergencyContact?.trim() || null,
+            learnerLicenceNumber: parsed.data.learnerLicenceNumber?.trim().toUpperCase() || null,
+            drivingLicenceNumber: parsed.data.drivingLicenceNumber?.trim().toUpperCase() || null,
             courseId: parsed.data.courseId || null,
             assignedInstructorId: parsed.data.assignedInstructorId || null,
             approvedAt: parsed.data.status !== "PENDING" ? new Date() : null,
@@ -231,7 +279,14 @@ export async function POST(req: Request) {
           },
         },
       },
-      include: { studentProfile: true },
+      include: {
+        studentProfile: {
+          include: {
+            course: true,
+            assignedInstructor: { include: { user: { select: { fullName: true } } } },
+          },
+        },
+      },
     });
 
     await recordAuditLog({
@@ -240,10 +295,32 @@ export async function POST(req: Request) {
       action: "ADMIN_CREATED_STUDENT",
       entityType: "StudentProfile",
       entityId: created.studentProfile?.id,
-      details: { studentCode, fullName: created.fullName },
+      details: {
+        studentCode,
+        fullName: created.fullName,
+        status: parsed.data.status,
+      },
     });
 
-    return NextResponse.json({ student: created.studentProfile }, { status: 201 });
+    await dispatchNotification({
+      userId: created.id,
+      title: "Veena Driving School Portal Account Created",
+      message: `Your student account (${studentCode}) has been set up by the office. Please update your temporary password from your profile.`,
+      type: "SYSTEM",
+      linkUrl: "/student/profile",
+    });
+
+    return NextResponse.json(
+      {
+        student: created.studentProfile,
+        credentials: {
+          userCode: studentCode,
+          email: created.email,
+          temporaryPassword,
+        },
+      },
+      { status: 201 }
+    );
   } catch (err) {
     return handleApiError(err);
   }

@@ -17,8 +17,8 @@ export default function ContactPage() {
               Contact Veena Driving School
             </h1>
             <p className="text-sm text-[#4E607A] mt-2">
-              For admission inquiries, document verification, and office fee payments, visit our
-              Changanassery office or register online through the student portal.
+              For admission inquiries, document verification, portal account issuance, and office fee
+              payments, visit our Changanassery office.
             </p>
           </div>
 
@@ -46,16 +46,16 @@ export default function ContactPage() {
 
           <div className="pt-2 flex flex-wrap gap-3">
             <Link
-              href="/register"
+              href="/login"
               className="px-5 py-2.5 veena-btn-primary text-xs font-semibold"
             >
-              Register as a Student
+              Portal Sign In
             </Link>
             <Link
-              href="/login"
+              href="/courses"
               className="px-5 py-2.5 veena-btn-secondary text-xs font-semibold"
             >
-              Existing Student Login
+              View Courses
             </Link>
           </div>
         </div>

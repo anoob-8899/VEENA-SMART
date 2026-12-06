@@ -19,7 +19,7 @@ const vehicleSchema = z.object({
 
 export async function GET() {
   try {
-    await requireRole(["ADMIN", "INSTRUCTOR"]);
+    await requireRole(["ADMIN"]);
     const vehicles = await prisma.vehicle.findMany({
       include: {
         assignedInstructor: { include: { user: { select: { fullName: true } } } },

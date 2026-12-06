@@ -40,7 +40,7 @@ export async function DELETE(_req: Request, context: { params: Promise<{ id: str
       return NextResponse.json({ error: "Document not found." }, { status: 404 });
     }
 
-    assertCanDeleteDocument(session, doc.ownerId);
+    await assertCanDeleteDocument(session, doc.ownerId);
 
     const resourceType = doc.resourceType === "raw" ? "raw" : "image";
     const deliveryType = doc.isPrivate ? "authenticated" : "upload";

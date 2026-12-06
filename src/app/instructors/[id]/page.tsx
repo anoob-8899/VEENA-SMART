@@ -73,10 +73,10 @@ export default async function InstructorProfilePage({
             </div>
 
             <Link
-              href="/register"
+              href="/contact"
               className="px-5 py-2.5 veena-btn-primary !rounded-full text-xs font-semibold text-center"
             >
-              Register for Training
+              Inquire at Office
             </Link>
           </div>
 

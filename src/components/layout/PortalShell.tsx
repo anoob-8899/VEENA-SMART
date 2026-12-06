@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, LogOut, Menu, X } from "lucide-react";
 import { BrandHeader } from "./BrandHeader";
+import { useIsMobileViewport } from "@/lib/viewport";
+import { MobilePortalBottomNav } from "@/components/mobile/MobilePortalNavigation";
 
 export interface NavItem {
   label: string;
@@ -18,6 +20,8 @@ interface PortalShellProps {
   navItems: NavItem[];
   children: ReactNode;
   notificationsHref: string;
+  mustChangePassword?: boolean;
+  changePasswordHref?: string;
 }
 
 export function PortalShell({
@@ -26,10 +30,13 @@ export function PortalShell({
   navItems,
   children,
   notificationsHref,
+  mustChangePassword = false,
+  changePasswordHref,
 }: PortalShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const isMobile = useIsMobileViewport();
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -200,28 +207,33 @@ export function PortalShell({
         </header>
 
         <main className="flex-1 min-w-0 px-4 pt-5 pb-6 md:px-1 md:pt-5 lg:px-2 max-w-[1440px] w-full mx-auto">
+          {mustChangePassword && changePasswordHref && (
+            <div className="mb-5 rounded-2xl border border-amber-200/90 bg-amber-50/90 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <p className="font-medium text-[#102B50]">
+                You are signed in with a temporary password issued by the office. Please set a private permanent password.
+              </p>
+              <Link
+                href={changePasswordHref}
+                className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl bg-[#102B50] text-white font-semibold hover:bg-[#1E5BB8] transition shrink-0"
+              >
+                Update Password
+              </Link>
+            </div>
+          )}
           {children}
         </main>
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 inset-x-0 z-30 md:hidden bg-white/85 backdrop-blur-xl border-t border-white/80 shadow-[0_-4px_20px_rgba(16,43,80,0.06)] flex items-center justify-around h-16 px-1">
-        {navItems.slice(0, 5).map((item) => {
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-semibold transition ${
-                active ? "text-[#1E5BB8] bg-[#E6F0FD]/70" : "text-[#4E607A]"
-              }`}
-            >
-              {item.icon}
-              <span className="truncate max-w-[60px]">{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+      {isMobile === true && (
+        <MobilePortalBottomNav
+          navItems={navItems}
+          pathname={pathname}
+          roleLabel={roleLabel}
+          userName={userName}
+          onLogout={handleLogout}
+        />
+      )}
     </div>
   );
 }

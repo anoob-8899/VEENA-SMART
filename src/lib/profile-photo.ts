@@ -35,8 +35,8 @@ export async function handleProfilePhotoUpload(
     return NextResponse.json({ error: "Invalid multipart/form-data payload." }, { status: 400 });
   }
 
-  const file = await validateUploadedFile(formData.get("file"), "PROFILE_PHOTO");
   const target = await resolveTarget(formData);
+  const file = await validateUploadedFile(formData.get("file"), "PROFILE_PHOTO");
 
   const uploaded = await uploadBufferToCloudinary({
     buffer: file.buffer,

@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import {
   Bell,
   CalendarCheck,
@@ -8,8 +7,7 @@ import {
   User,
   UserCheck,
 } from "lucide-react";
-import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { requirePageRole } from "@/lib/page-auth";
 import { PortalShell, type NavItem } from "@/components/layout/PortalShell";
 
 const STUDENT_NAV: NavItem[] = [
@@ -23,25 +21,16 @@ const STUDENT_NAV: NavItem[] = [
 ];
 
 export default async function StudentLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
-  if (!session) redirect("/login");
-  if (session.role === "ADMIN") redirect("/admin");
-  if (session.role === "INSTRUCTOR") redirect("/instructor");
-
-  const dbUser = await prisma.user.findUnique({
-    where: { id: session.userId },
-    select: { isActive: true, role: true, fullName: true },
-  });
-  if (!dbUser || !dbUser.isActive || dbUser.role !== "STUDENT") {
-    redirect("/login");
-  }
+  const session = await requirePageRole("STUDENT");
 
   return (
     <PortalShell
       roleLabel="Student"
-      userName={dbUser.fullName}
+      userName={session.fullName}
       navItems={STUDENT_NAV}
       notificationsHref="/student/notifications"
+      mustChangePassword={session.mustChangePassword}
+      changePasswordHref="/student/profile#security"
     >
       {children}
     </PortalShell>

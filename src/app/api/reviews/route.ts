@@ -48,6 +48,22 @@ export async function POST(req: Request) {
     const stu = await prisma.studentProfile.findUnique({ where: { userId: session.userId } });
     if (!stu) return NextResponse.json({ error: "Student profile not found" }, { status: 404 });
 
+    if (parsed.data.bookingId) {
+      const booking = await prisma.booking.findUnique({
+        where: { id: parsed.data.bookingId },
+        select: { studentId: true, instructorId: true },
+      });
+      if (!booking) {
+        return NextResponse.json({ error: "Booking not found." }, { status: 404 });
+      }
+      if (booking.studentId !== stu.id || booking.instructorId !== parsed.data.instructorId) {
+        return NextResponse.json(
+          { error: "You can only review your own eligible booking with this instructor." },
+          { status: 403 }
+        );
+      }
+    }
+
     // Eligibility check: Student must have attended at least one eligible session with this instructor
     const attended = await prisma.attendanceRecord.findFirst({
       where: {

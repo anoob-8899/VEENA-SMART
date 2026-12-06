@@ -59,10 +59,10 @@ export default async function CoursesPage() {
                     </p>
                   </div>
                   <Link
-                    href="/register"
+                    href="/contact"
                     className="px-5 py-2.5 veena-btn-primary text-xs font-semibold"
                   >
-                    Register
+                    Inquire at Office
                   </Link>
                 </div>
               </div>

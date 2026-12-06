@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import {
   CalendarCheck,
   Car,
@@ -11,8 +10,7 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { requirePageRole } from "@/lib/page-auth";
 import { PortalShell, type NavItem } from "@/components/layout/PortalShell";
 
 const ADMIN_NAV: NavItem[] = [
@@ -29,25 +27,16 @@ const ADMIN_NAV: NavItem[] = [
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
-  if (!session) redirect("/login");
-  if (session.role === "INSTRUCTOR") redirect("/instructor");
-  if (session.role === "STUDENT") redirect("/student");
-
-  const dbUser = await prisma.user.findUnique({
-    where: { id: session.userId },
-    select: { isActive: true, role: true, fullName: true },
-  });
-  if (!dbUser || !dbUser.isActive || dbUser.role !== "ADMIN") {
-    redirect("/login");
-  }
+  const session = await requirePageRole("ADMIN");
 
   return (
     <PortalShell
       roleLabel="Admin"
-      userName={dbUser.fullName}
+      userName={session.fullName}
       navItems={ADMIN_NAV}
       notificationsHref="/admin/notifications"
+      mustChangePassword={session.mustChangePassword}
+      changePasswordHref="/admin/settings#security"
     >
       {children}
     </PortalShell>

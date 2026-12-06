@@ -145,9 +145,10 @@ async function main() {
   // Admin User
   await prisma.user.upsert({
     where: { email: "admin@veenadriving.in" },
-    update: {},
+    update: { userCode: "VDS-ADM-01" },
     create: {
       email: "admin@veenadriving.in",
+      userCode: "VDS-ADM-01",
       phone: "9447000001",
       passwordHash: adminHash,
       fullName: "Veena Administrator",
@@ -158,9 +159,10 @@ async function main() {
   // Instructors
   const inst1User = await prisma.user.upsert({
     where: { email: "rajesh@veenadriving.in" },
-    update: {},
+    update: { userCode: "VDS-INS-01" },
     create: {
       email: "rajesh@veenadriving.in",
+      userCode: "VDS-INS-01",
       phone: "9447000011",
       passwordHash: instructorHash,
       fullName: "Rajesh Kumar",
@@ -186,9 +188,10 @@ async function main() {
 
   const inst2User = await prisma.user.upsert({
     where: { email: "anitha@veenadriving.in" },
-    update: {},
+    update: { userCode: "VDS-INS-02" },
     create: {
       email: "anitha@veenadriving.in",
+      userCode: "VDS-INS-02",
       phone: "9447000012",
       passwordHash: instructorHash,
       fullName: "Anitha Menon",
@@ -268,26 +271,32 @@ async function main() {
     },
   });
 
-  // Demo Vehicle Location
-  await prisma.vehicleLocation.create({
-    data: {
-      vehicleId: v1.id,
-      latitude: 9.4426,
-      longitude: 76.5364,
-      speedKmh: 24,
-      heading: 85,
-      addressLabel: "Perunna Junction, Changanassery (DEMO)",
-      trackingState: "LIVE",
-      isDemo: true,
-    },
+  // Demo Vehicle Location (idempotent)
+  const existingDemoLoc = await prisma.vehicleLocation.findFirst({
+    where: { vehicleId: v1.id, isDemo: true },
   });
+  if (!existingDemoLoc) {
+    await prisma.vehicleLocation.create({
+      data: {
+        vehicleId: v1.id,
+        latitude: 9.4426,
+        longitude: 76.5364,
+        speedKmh: 24,
+        heading: 85,
+        addressLabel: "Perunna Junction, Changanassery (DEMO)",
+        trackingState: "LIVE",
+        isDemo: true,
+      },
+    });
+  }
 
   // Students
   const stu1User = await prisma.user.upsert({
     where: { email: "arjun.nair@example.com" },
-    update: {},
+    update: { userCode: "VDS-STU-001" },
     create: {
       email: "arjun.nair@example.com",
+      userCode: "VDS-STU-001",
       phone: "9847000101",
       passwordHash: studentHash,
       fullName: "Arjun Nair",
@@ -311,9 +320,10 @@ async function main() {
 
   const stu2User = await prisma.user.upsert({
     where: { email: "meera.thomas@example.com" },
-    update: {},
+    update: { userCode: "VDS-STU-002" },
     create: {
       email: "meera.thomas@example.com",
+      userCode: "VDS-STU-002",
       phone: "9847000102",
       passwordHash: studentHash,
       fullName: "Meera Thomas",

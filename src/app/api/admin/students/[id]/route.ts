@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/auth";
+import { invalidateAllUserSessions, requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
 import { dispatchNotification } from "@/lib/integrations/notifications";
@@ -54,7 +54,7 @@ function parseOptionalDate(val: string | null | undefined): Date | null | undefi
 
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireRole(["ADMIN", "INSTRUCTOR"]);
+    await requireRole(["ADMIN"]);
     const { id } = await context.params;
 
     const student = await prisma.studentProfile.findUnique({
@@ -63,11 +63,14 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
         user: {
           select: {
             id: true,
+            userCode: true,
             fullName: true,
             email: true,
             phone: true,
             avatarUrl: true,
             isActive: true,
+            mustChangePassword: true,
+            lastLoginAt: true,
             updatedAt: true,
           },
         },
@@ -89,43 +92,22 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
         },
         attendanceRecords: { orderBy: { date: "desc" } },
         progressRecords: { include: { category: true } },
-        // Security: Instructors must NOT access payment information
-        ...(session.role === "ADMIN"
-          ? {
-              payments: {
-                orderBy: { paymentDate: "desc" },
-                include: { recordedBy: { select: { fullName: true } } },
-              },
-              discounts: {
-                orderBy: { createdAt: "desc" },
-                include: {
-                  voucher: { select: { code: true, title: true } },
-                  appliedBy: { select: { fullName: true } },
-                },
-              },
-            }
-          : {}),
+        payments: {
+          orderBy: { paymentDate: "desc" },
+          include: { recordedBy: { select: { fullName: true } } },
+        },
+        discounts: {
+          orderBy: { createdAt: "desc" },
+          include: {
+            voucher: { select: { code: true, title: true } },
+            appliedBy: { select: { fullName: true } },
+          },
+        },
       },
     });
 
     if (!student) {
       return NextResponse.json({ error: "Student not found" }, { status: 404 });
-    }
-
-    if (session.role === "INSTRUCTOR") {
-      const inst = await prisma.instructorProfile.findUnique({ where: { userId: session.userId } });
-      if (!inst || student.assignedInstructorId !== inst.id) {
-        return NextResponse.json({ error: "You can only view students assigned to you." }, { status: 403 });
-      }
-      // Security: Never expose administrative notes or internal rejection/approval metadata to instructors
-      return NextResponse.json({
-        student: {
-          ...student,
-          notes: null,
-          rejectedReason: null,
-          approvedById: null,
-        },
-      });
     }
 
     // Admin-only enrichment: approver name, notifications, audit logs, payment summary
@@ -433,6 +415,16 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
         assignedInstructor: { include: { user: { select: { fullName: true } } } },
       },
     });
+
+    const shouldInvalidateSessions =
+      userIsActiveUpdate === false ||
+      targetStatus === "PENDING" ||
+      targetStatus === "REJECTED" ||
+      targetStatus === "INACTIVE";
+
+    if (shouldInvalidateSessions) {
+      await invalidateAllUserSessions(existing.userId);
+    }
 
     const auditAction =
       targetStatus === "APPROVED" || (targetStatus === "ACTIVE" && existing.status === "PENDING")

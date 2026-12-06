@@ -199,3 +199,59 @@ export async function POST(req: Request) {
     return handleApiError(err);
   }
 }
+
+const updateVoucherSchema = z.object({
+  id: z.string().min(1),
+  isActive: z.boolean().optional(),
+  title: z.string().trim().min(2).max(120).optional(),
+  description: z.string().max(300).nullable().optional(),
+  maxUses: z.number().int().positive().nullable().optional(),
+  validUntil: z.string().nullable().optional(),
+});
+
+export async function PATCH(req: Request) {
+  try {
+    const session = await requireRole(["ADMIN"]);
+    const body = await req.json();
+    const parsed = updateVoucherSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid voucher update payload", issues: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const existing = await prisma.voucher.findUnique({ where: { id: parsed.data.id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Voucher not found." }, { status: 404 });
+    }
+
+    const voucher = await prisma.voucher.update({
+      where: { id: parsed.data.id },
+      data: {
+        ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+        ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+        ...(parsed.data.description !== undefined
+          ? { description: parsed.data.description?.trim() || null }
+          : {}),
+        ...(parsed.data.maxUses !== undefined ? { maxUses: parsed.data.maxUses } : {}),
+        ...(parsed.data.validUntil !== undefined
+          ? { validUntil: parsed.data.validUntil ? new Date(parsed.data.validUntil) : null }
+          : {}),
+      },
+    });
+
+    await recordAuditLog({
+      actorId: session.userId,
+      actorRole: session.role,
+      action: "VOUCHER_UPDATED",
+      entityType: "Voucher",
+      entityId: voucher.id,
+      details: parsed.data,
+    });
+
+    return NextResponse.json({ voucher });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

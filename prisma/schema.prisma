@@ -131,29 +131,35 @@ enum DocumentCategory {
 }
 
 model User {
-  id             String   @id @default(cuid())
-  email          String   @unique
-  phone          String
-  passwordHash   String
-  fullName       String
-  role           Role
-  avatarUrl      String?
-  avatarPublicId String?
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  userCode           String?   @unique
+  phone              String
+  passwordHash       String
+  fullName           String
+  role               Role
+  avatarUrl          String?
+  avatarPublicId     String?
+  isActive           Boolean   @default(true)
+  tokenVersion       Int       @default(0)
+  mustChangePassword Boolean   @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  studentProfile      StudentProfile?
-  instructorProfile   InstructorProfile?
-  notifications       Notification[]
-  auditLogs           AuditLog[]
-  recordedPayments    PaymentRecord[]
-  markedAttendance    AttendanceRecord[]  @relation("MarkedBy")
-  correctedAttendance AttendanceRecord[]  @relation("CorrectedBy")
-  appliedDiscounts    DiscountRecord[]    @relation("DiscountAppliedBy")
-  vehicleAssignments  VehicleAssignment[] @relation("VehicleAssignedBy")
-  documents           Document[]          @relation("DocumentOwner")
-  uploadedDocuments   Document[]          @relation("DocumentUploadedBy")
+  studentProfile        StudentProfile?
+  instructorProfile     InstructorProfile?
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+  recordedPayments      PaymentRecord[]
+  markedAttendance      AttendanceRecord[]     @relation("MarkedBy")
+  correctedAttendance   AttendanceRecord[]     @relation("CorrectedBy")
+  appliedDiscounts      DiscountRecord[]       @relation("DiscountAppliedBy")
+  vehicleAssignments    VehicleAssignment[]    @relation("VehicleAssignedBy")
+  documents             Document[]             @relation("DocumentOwner")
+  uploadedDocuments     Document[]             @relation("DocumentUploadedBy")
+  sessions              UserSession[]
+  passwordResetRequests PasswordResetRequest[]
 }
 
 model Course {
@@ -594,4 +600,32 @@ model Document {
 
   @@index([ownerId, category])
   @@index([uploadedById])
+}
+
+model UserSession {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, revokedAt, expiresAt])
+}
+
+model PasswordResetRequest {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  submittedId  String
+  phone        String
+  status       String    @default("PENDING")
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId, status])
+  @@index([createdAt])
 }

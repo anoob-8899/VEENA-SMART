@@ -108,8 +108,20 @@ export async function GET() {
         }
       }
     } else {
+      let instructorFilter: { assignedInstructorId?: string } = {};
+      if (session.role === "INSTRUCTOR") {
+        const inst = await prisma.instructorProfile.findUnique({
+          where: { userId: session.userId },
+          select: { id: true },
+        });
+        if (!inst) {
+          return NextResponse.json({ trackerConfig, vehicles: [] });
+        }
+        instructorFilter = { assignedInstructorId: inst.id };
+      }
+
       const allVehicles = await prisma.vehicle.findMany({
-        where: { isActive: true },
+        where: { isActive: true, ...instructorFilter },
         include: {
           tracker: true,
           assignedInstructor: { include: { user: { select: { fullName: true } } } },

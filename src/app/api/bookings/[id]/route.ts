@@ -57,7 +57,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     const existing = await prisma.booking.findUnique({
       where: { id },
       include: {
-        student: { include: { user: { select: { id: true, fullName: true } } } },
+        student: { select: { id: true, status: true, user: { select: { id: true, fullName: true } } } },
         instructor: { include: { user: { select: { id: true, fullName: true } } } },
         vehicle: { select: { id: true, registrationNumber: true } },
       },
@@ -69,6 +69,12 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (session.role === "STUDENT") {
       if (existing.student.user.id !== session.userId) {
         return NextResponse.json({ error: "Cannot modify another student's booking" }, { status: 403 });
+      }
+      if (!["APPROVED", "ACTIVE"].includes(existing.student.status)) {
+        return NextResponse.json(
+          { error: "Your account status does not permit booking changes." },
+          { status: 403 }
+        );
       }
       const isReschedule = parsed.data.action === "RESCHEDULE";
       if (!isReschedule && parsed.data.status !== "CANCELLED") {
@@ -480,6 +486,13 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
             const veh = await tx.vehicle.findUnique({ where: { id: targetVehicleId } });
             if (!veh || !veh.isActive || veh.status === "MAINTENANCE" || veh.status === "INACTIVE") {
               throw new Error("CONFLICT:Selected vehicle is inactive or under maintenance.");
+            }
+            if (
+              session.role === "INSTRUCTOR" &&
+              vehicleChanged &&
+              veh.assignedInstructorId !== existing.instructorId
+            ) {
+              throw new Error("CONFLICT:Instructors can only assign their own assigned vehicles.");
             }
           }
 

@@ -68,15 +68,15 @@ export default function AboutPage() {
               Ready to Start Your Training?
             </h2>
             <p className="text-sm text-[#4E607A] mt-1">
-              Explore our driving courses or submit your student registration online.
+              Explore our driving courses or visit our Changanassery office for enrollment.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link href="/courses" className="px-5 py-2.5 veena-btn-secondary text-sm font-semibold">
               Explore Courses
             </Link>
-            <Link href="/register" className="px-5 py-2.5 veena-btn-primary text-sm font-semibold">
-              Register Now
+            <Link href="/contact" className="px-5 py-2.5 veena-btn-primary text-sm font-semibold">
+              Contact Office
             </Link>
           </div>
         </div>

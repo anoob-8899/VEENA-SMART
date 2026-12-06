@@ -49,10 +49,12 @@ export async function GET(req: Request) {
     const vehicleIdParam = url.searchParams.get("vehicleId") ?? "";
     const search = url.searchParams.get("search")?.trim() ?? "";
 
+    let scopedInstructorId: string | null = null;
     let whereScope: Record<string, unknown> = {};
     if (session.role === "INSTRUCTOR") {
       const inst = await prisma.instructorProfile.findUnique({ where: { userId: session.userId } });
       if (!inst) return NextResponse.json({ bookings: [], hQueueSummary: [], hQueueHistory: [] });
+      scopedInstructorId = inst.id;
       whereScope = { instructorId: inst.id };
     } else if (session.role === "STUDENT") {
       const stu = await prisma.studentProfile.findUnique({ where: { userId: session.userId } });
@@ -162,9 +164,14 @@ export async function GET(req: Request) {
 
     const [hCapSetting, hQueueHistory] = await Promise.all([
       prisma.schoolSetting.findUnique({ where: { key: "h_practice_capacity" } }),
-      session.role !== "STUDENT"
+      session.role === "ADMIN" || (session.role === "INSTRUCTOR" && scopedInstructorId)
         ? prisma.bookingQueue.findMany({
-            where: { status: { in: ["PROMOTED", "CANCELLED", "EXPIRED"] } },
+            where: {
+              status: { in: ["PROMOTED", "CANCELLED", "EXPIRED"] },
+              ...(session.role === "INSTRUCTOR" && scopedInstructorId
+                ? { booking: { instructorId: scopedInstructorId } }
+                : {}),
+            },
             orderBy: { updatedAt: "desc" },
             take: 25,
             include: {
@@ -222,6 +229,8 @@ export async function POST(req: Request) {
       }
       targetStudentId = stu.id;
       targetInstructorId = stu.assignedInstructorId ?? undefined;
+      // Students cannot arbitrarily pick another instructor's vehicle
+      targetVehicleId = null;
     }
 
     if (parsed.data.practiceSessionId) {

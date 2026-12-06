@@ -61,10 +61,10 @@ export default async function HomePage() {
               </p>
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
                 <Link
-                  href="/register"
+                  href="/login"
                   className="inline-flex items-center justify-center gap-2 px-6 py-3.5 veena-btn-primary text-sm font-semibold w-full sm:w-auto"
                 >
-                  Register as a Student
+                  Portal Sign In
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
@@ -168,10 +168,10 @@ export default async function HomePage() {
                       </p>
                     </div>
                     <Link
-                      href="/register"
+                      href="/contact"
                       className="px-4 py-2 veena-btn-primary text-xs font-semibold"
                     >
-                      Enroll
+                      Inquire at Office
                     </Link>
                   </div>
                 </div>
@@ -272,28 +272,28 @@ export default async function HomePage() {
           )}
         </section>
 
-        {/* Registration CTA */}
+        {/* Admissions & Portal CTA */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-14 w-full">
           <div className="veena-panel p-8 sm:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 bg-gradient-to-br from-white/90 to-[#E6F0FD]/75">
             <div>
               <h2 className="text-2xl sm:text-3xl font-light text-[#102B50]">Ready to Begin Your Driving Training?</h2>
               <p className="text-sm text-[#4E607A] mt-2 max-w-xl">
-                Submit your student registration online. Once approved by the Veena Driving School
-                office in Changanassery, you can book sessions and track your assigned vehicle.
+                Visit the Veena Driving School office in Changanassery for admission verification and
+                portal account setup. Enrolled students, instructors, and staff can sign in directly.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Link
-                href="/register"
+                href="/login"
                 className="px-6 py-3 veena-btn-primary text-sm font-semibold"
               >
-                Register Now
+                Portal Sign In
               </Link>
               <Link
-                href="/login"
+                href="/contact"
                 className="px-6 py-3 veena-btn-secondary text-sm font-semibold"
               >
-                Student Login
+                Contact Office
               </Link>
             </div>
           </div>

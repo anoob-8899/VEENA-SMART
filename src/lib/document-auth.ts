@@ -54,8 +54,22 @@ export async function assertCanReadDocument(
   throw new AuthError("Insufficient permissions for this resource", 403);
 }
 
-export function assertCanDeleteDocument(session: SessionPayload, ownerId: string): void {
+export async function assertCanDeleteDocument(
+  session: SessionPayload,
+  ownerId: string
+): Promise<void> {
   if (session.role === "ADMIN") return;
-  if (ownerId === session.userId) return;
+  if (ownerId === session.userId) {
+    if (session.role === "INSTRUCTOR") {
+      const profile = await prisma.instructorProfile.findUnique({
+        where: { userId: session.userId },
+        select: { canEditProfile: true },
+      });
+      if (!profile || !profile.canEditProfile) {
+        throw new AuthError("Profile editing is disabled by Admin.", 403);
+      }
+    }
+    return;
+  }
   throw new AuthError("You do not have permission to delete this document.", 403);
 }

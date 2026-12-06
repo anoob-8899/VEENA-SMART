@@ -18,6 +18,7 @@ const courseSchema = z.object({
 
 export async function GET() {
   try {
+    await requireRole(["ADMIN"]);
     const courses = await prisma.course.findMany({ orderBy: { feeAmount: "asc" } });
     return NextResponse.json({ courses });
   } catch (err) {

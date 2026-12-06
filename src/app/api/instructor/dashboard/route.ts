@@ -117,12 +117,31 @@ export async function GET() {
         (b.status === "CONFIRMED" || b.status === "PENDING") &&
         b.dailyStatus !== "POSTPONED"
     );
-    const practisingH = activeHOnTrack.find((b) => b.dailyStatus === "PRACTISING") ?? null;
+    const rawPractisingH = activeHOnTrack.find((b) => b.dailyStatus === "PRACTISING") ?? null;
+    const practisingH = rawPractisingH
+      ? {
+          ...rawPractisingH,
+          student:
+            rawPractisingH.instructorId === instructor.id
+              ? rawPractisingH.student
+              : {
+                  studentCode: "RESERVED",
+                  user: { fullName: "Another Instructor's Student" },
+                },
+        }
+      : null;
     const waitingHQueue = todayHBookings
       .filter((b) => b.status === "WAITING")
       .map((b) => ({
         ...b,
         isOwnedByInstructor: b.instructorId === instructor.id,
+        student:
+          b.instructorId === instructor.id
+            ? b.student
+            : {
+                studentCode: "RESERVED",
+                user: { fullName: "Another Instructor's Student" },
+              },
       }));
 
     return NextResponse.json({

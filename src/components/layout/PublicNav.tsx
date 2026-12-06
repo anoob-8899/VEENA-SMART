@@ -46,15 +46,9 @@ export function PublicNav() {
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
           <Link
             href="/login"
-            className="px-4 py-2 veena-btn-secondary text-sm font-semibold whitespace-nowrap"
-          >
-            Student Login
-          </Link>
-          <Link
-            href="/register"
             className="px-4 py-2 veena-btn-primary text-sm font-semibold whitespace-nowrap"
           >
-            Register Now
+            Portal Sign In
           </Link>
         </div>
 
@@ -84,20 +78,13 @@ export function PublicNav() {
               {item.label}
             </Link>
           ))}
-          <div className="pt-2 grid grid-cols-2 gap-2.5">
+          <div className="pt-2">
             <Link
               href="/login"
               onClick={() => setOpen(false)}
-              className="text-center px-4 py-2.5 veena-btn-secondary text-sm font-semibold whitespace-nowrap"
+              className="block text-center px-4 py-2.5 veena-btn-primary text-sm font-semibold whitespace-nowrap"
             >
-              Student Login
-            </Link>
-            <Link
-              href="/register"
-              onClick={() => setOpen(false)}
-              className="text-center px-4 py-2.5 veena-btn-primary text-sm font-semibold whitespace-nowrap"
-            >
-              Register Now
+              Portal Sign In
             </Link>
           </div>
         </div>

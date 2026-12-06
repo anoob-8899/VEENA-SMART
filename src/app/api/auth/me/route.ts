@@ -1,49 +1,39 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { clearSessionCookie, getVerifiedSession } from "@/lib/auth";
 
 export async function GET() {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ user: null }, { status: 401 });
-  }
-
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: session.userId },
-      select: {
-        id: true,
-        email: true,
-        fullName: true,
-        phone: true,
-        role: true,
-        avatarUrl: true,
-        isActive: true,
-        studentProfile: {
-          select: {
-            id: true,
-            studentCode: true,
-            status: true,
-            courseId: true,
-            assignedInstructorId: true,
-          },
-        },
-        instructorProfile: {
-          select: {
-            id: true,
-            instructorCode: true,
-            isAvailable: true,
-          },
-        },
-      },
-    });
-
-    if (!user || !user.isActive) {
+    const { session, hasCookie } = await getVerifiedSession();
+    if (!session) {
+      if (hasCookie) {
+        await clearSessionCookie();
+      }
       return NextResponse.json({ user: null }, { status: 401 });
     }
 
-    return NextResponse.json({ user });
+    return NextResponse.json({
+      user: {
+        id: session.userId,
+        userCode:
+          session.userCode ??
+          session.studentProfile?.studentCode ??
+          session.instructorProfile?.instructorCode ??
+          null,
+        email: session.email,
+        fullName: session.fullName,
+        phone: session.phone,
+        role: session.role,
+        avatarUrl: session.avatarUrl,
+        mustChangePassword: session.mustChangePassword,
+        isActive: true,
+        studentProfile: session.studentProfile,
+        instructorProfile: session.instructorProfile,
+      },
+    });
   } catch {
-    return NextResponse.json({ user: null, error: "Session verification unavailable." }, { status: 503 });
+    return NextResponse.json(
+      { user: null, error: "Session verification unavailable." },
+      { status: 503 }
+    );
   }
 }

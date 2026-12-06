@@ -28,11 +28,11 @@ export function PublicFooter() {
 
         <div>
           <h4 className="text-xs font-semibold uppercase tracking-wider text-[#7C8CA3] mb-3">
-            Student Portal
+            Member Portal
           </h4>
           <ul className="space-y-2 text-sm text-[#4E607A]">
             <li><Link href="/login" className="hover:text-[#1E5BB8] transition">Portal Sign In</Link></li>
-            <li><Link href="/register" className="hover:text-[#1E5BB8] transition">New Student Registration</Link></li>
+            <li><Link href="/contact" className="hover:text-[#1E5BB8] transition">Office Admissions</Link></li>
           </ul>
         </div>
       </div>

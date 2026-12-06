@@ -1,35 +1,56 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { verifySessionToken } from "@/lib/auth";
+import {
+  COOKIE_NAME,
+  ROLE_HOME,
+  getCookieSecurityOptions,
+  verifySessionToken,
+} from "@/lib/session-token";
 
-const ROLE_HOME: Record<"ADMIN" | "INSTRUCTOR" | "STUDENT", string> = {
-  ADMIN: "/admin",
-  INSTRUCTOR: "/instructor",
-  STUDENT: "/student",
-};
+function clearCookieOnResponse(response: NextResponse): NextResponse {
+  response.cookies.set(COOKIE_NAME, "", {
+    ...getCookieSecurityOptions(),
+    maxAge: 0,
+  });
+  return response;
+}
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  const token = request.cookies.get("veena_session")?.value;
+  const { pathname, searchParams } = request.nextUrl;
+
+  // Public registration is permanently disabled; redirect to login
+  if (pathname === "/register" || pathname.startsWith("/register/")) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  const token = request.cookies.get(COOKIE_NAME)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
-  const isAuthPage = pathname === "/login" || pathname === "/register";
+  if (pathname === "/login") {
+    if (searchParams.has("expired")) {
+      const response = NextResponse.next();
+      return token ? clearCookieOnResponse(response) : response;
+    }
+    if (token && !session) {
+      return clearCookieOnResponse(NextResponse.next());
+    }
+    // Note: Login page Server Component performs authoritative DB session check
+    // and redirects active authenticated users to their role dashboard.
+    return NextResponse.next();
+  }
+
   const isAdminRoute = pathname.startsWith("/admin");
   const isInstructorRoute = pathname.startsWith("/instructor");
   const isStudentRoute = pathname.startsWith("/student");
 
-  if (isAuthPage) {
-    if (session) {
-      return NextResponse.redirect(new URL(ROLE_HOME[session.role], request.url));
-    }
-    return NextResponse.next();
-  }
-
   if (isAdminRoute || isInstructorRoute || isStudentRoute) {
     if (!session) {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("next", pathname);
-      return NextResponse.redirect(loginUrl);
+      if (token) {
+        loginUrl.searchParams.set("expired", "1");
+      }
+      const res = NextResponse.redirect(loginUrl);
+      return token ? clearCookieOnResponse(res) : res;
     }
 
     if (isAdminRoute && session.role !== "ADMIN") {
@@ -47,5 +68,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/instructor/:path*", "/student/:path*", "/login", "/register"],
+  matcher: ["/admin/:path*", "/instructor/:path*", "/student/:path*", "/login", "/register", "/register/:path*"],
 };

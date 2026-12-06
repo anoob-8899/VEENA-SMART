@@ -22,6 +22,12 @@ async function resolveStudentTarget(
     if (!profile) {
       throw new AuthError("Student profile not found.", 404);
     }
+    if (
+      (studentIdParam && studentIdParam !== profile.id) ||
+      (userIdParam && userIdParam !== profile.user.id)
+    ) {
+      throw new AuthError("Cannot modify another student's profile photo.", 403);
+    }
     return {
       userId: profile.user.id,
       previousAvatarPublicId: profile.user.avatarPublicId,

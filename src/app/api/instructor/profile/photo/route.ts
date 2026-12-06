@@ -22,6 +22,12 @@ async function resolveInstructorTarget(
     if (!profile) {
       throw new AuthError("Instructor profile not found.", 404);
     }
+    if (
+      (instructorIdParam && instructorIdParam !== profile.id) ||
+      (userIdParam && userIdParam !== profile.user.id)
+    ) {
+      throw new AuthError("Cannot modify another instructor's profile photo.", 403);
+    }
     if (!profile.canEditProfile) {
       throw new AuthError("Profile editing is disabled by Admin.", 403);
     }
