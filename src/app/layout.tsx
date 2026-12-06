@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { InitialLoadingScreen } from "@/components/ui/InitialLoadingScreen";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${plusJakarta.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-[#F6F8FB] text-[#102B50] selection:bg-[#E6F0FD] selection:text-[#102B50]">
+        <InitialLoadingScreen />
         {children}
       </body>
     </html>
