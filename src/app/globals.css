@@ -1,26 +1,209 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Global Colour Palette — Veena Pearl White, Soft Blue & Deep Navy */
+  --veena-bg-deep: #EDF2FA;
+  --veena-bg: #F6F8FB;
+  --veena-surface: #F0F5FC;
+  --veena-white: #FFFFFF;
+
+  --veena-text: #102B50;
+  --veena-text-secondary: #4E607A;
+  --veena-muted: #7C8CA3;
+
+  --veena-accent: #1E5BB8;
+  --veena-accent-hover: #102B50;
+  --veena-accent-soft: #E6F0FD;
+
+  --veena-border-glass: rgba(255, 255, 255, 0.85);
+  --veena-border-subtle: rgba(16, 43, 80, 0.08);
+
+  /* Semantic Status Tokens */
+  --veena-success: #1E5BB8;
+  --veena-warning: #C48A20;
+  --veena-error: #C84B47;
+
+  /* Shadows */
+  --veena-shadow-ambient: 0 8px 28px -6px rgba(16, 43, 80, 0.07), 0 2px 8px -2px rgba(16, 43, 80, 0.04);
+  --veena-shadow-float: 0 16px 40px -10px rgba(16, 43, 80, 0.10), 0 4px 12px -2px rgba(16, 43, 80, 0.04);
+  --veena-shadow-inset: inset 0 1.5px 3px rgba(16, 43, 80, 0.05), inset 0 0 0 1px rgba(16, 43, 80, 0.05);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--veena-bg);
+  --color-foreground: var(--veena-text);
+  --color-surface: var(--veena-surface);
+  --color-primary: var(--veena-accent);
+  --color-primary-hover: var(--veena-accent-hover);
+  --color-primary-soft: var(--veena-accent-soft);
+  --color-border-subtle: var(--veena-border-subtle);
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  overflow-x: clip;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--veena-bg);
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.85) 0%, transparent 45%),
+    radial-gradient(circle at 88% 85%, rgba(214, 231, 252, 0.45) 0%, transparent 45%),
+    linear-gradient(180deg, #EDF2FA 0%, #F6F8FB 100%);
+  background-attachment: fixed;
+  color: var(--veena-text);
+  font-family: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+}
+
+@layer components {
+  /* Primary Glassmorphism Card */
+  .veena-card {
+    background: rgba(255, 255, 255, 0.68);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    border-radius: 18px;
+    box-shadow:
+      var(--veena-shadow-ambient),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 200ms ease;
+  }
+
+  .veena-card-hover:hover {
+    background: rgba(255, 255, 255, 0.78);
+    box-shadow:
+      var(--veena-shadow-float),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    transform: translateY(-1px);
+  }
+
+  /* Floating Frosted Panel */
+  .veena-panel {
+    background: rgba(255, 255, 255, 0.75);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    border-radius: 20px;
+    box-shadow:
+      var(--veena-shadow-float),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    transition: all 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Soft Neumorphic Inset Input / Select / Textarea */
+  .veena-input {
+    background: rgba(240, 245, 252, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: var(--veena-shadow-inset);
+    border-radius: 14px;
+    color: var(--veena-text);
+    transition: background-color 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  }
+
+  .veena-input::placeholder {
+    color: var(--veena-muted);
+  }
+
+  .veena-input:focus {
+    outline: none;
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(30, 91, 184, 0.45);
+    box-shadow:
+      0 0 0 3px rgba(30, 91, 184, 0.14),
+      inset 0 1px 2px rgba(16, 43, 80, 0.03);
+  }
+
+  /* Buttons */
+  .veena-btn-primary {
+    background-color: var(--veena-text);
+    color: #FFFFFF;
+    border-radius: 14px;
+    box-shadow:
+      0 4px 14px -2px rgba(16, 43, 80, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    transition: background-color 180ms ease, transform 150ms ease, box-shadow 180ms ease;
+  }
+
+  .veena-btn-primary:hover:not(:disabled) {
+    background-color: var(--veena-accent);
+    box-shadow:
+      0 6px 18px -2px rgba(30, 91, 184, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  }
+
+  .veena-btn-primary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .veena-btn-secondary {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(16, 43, 80, 0.1);
+    color: var(--veena-text);
+    border-radius: 14px;
+    box-shadow:
+      0 2px 8px -2px rgba(16, 43, 80, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    transition: background-color 180ms ease, transform 150ms ease, box-shadow 180ms ease;
+  }
+
+  .veena-btn-secondary:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(30, 91, 184, 0.2);
+    box-shadow:
+      0 4px 12px -2px rgba(16, 43, 80, 0.09),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+
+  .veena-btn-secondary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  /* Subtle Loading Skeleton */
+  @keyframes veenaShimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+
+  .veena-skeleton {
+    background: linear-gradient(
+      90deg,
+      rgba(230, 240, 253, 0.7) 25%,
+      rgba(246, 248, 251, 0.95) 50%,
+      rgba(230, 240, 253, 0.7) 75%
+    );
+    background-size: 200% 100%;
+    animation: veenaShimmer 1.6s ease-in-out infinite;
+    border-radius: 12px;
+  }
+
+  @keyframes veenaModalIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .veena-modal-enter {
+    animation: veenaModalIn 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
 }
