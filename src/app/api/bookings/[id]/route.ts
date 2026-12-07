@@ -20,6 +20,7 @@ const updateBookingSchema = z.object({
   startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   cancelledReason: z.string().max(250).optional(),
+  location: z.string().max(200).nullable().optional(),
   notes: z.string().max(300).optional(),
 });
 
@@ -561,6 +562,11 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
             ...(nextDailyStatus !== existing.dailyStatus
               ? { dailyStatus: nextDailyStatus, dailyStatusUpdatedAt: new Date() }
               : {}),
+            ...(nextStatus === "COMPLETED" && existing.status !== "COMPLETED"
+              ? { completedAt: new Date() }
+              : nextStatus !== "COMPLETED" && existing.status === "COMPLETED"
+                ? { completedAt: null }
+                : {}),
             ...(parsed.data.dailyStatusNote !== undefined
               ? { dailyStatusNote: parsed.data.dailyStatusNote }
               : {}),
@@ -568,6 +574,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
             ...(instructorChanged ? { instructorId: targetInstructorId } : {}),
             ...(vehicleChanged ? { vehicleId: targetVehicleId } : {}),
             ...(timeChanged ? { startTime: targetStart, endTime: targetEnd } : {}),
+            ...(parsed.data.location !== undefined ? { location: parsed.data.location?.trim() || null } : {}),
             ...(parsed.data.cancelledReason !== undefined ? { cancelledReason: parsed.data.cancelledReason } : {}),
             ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
           },

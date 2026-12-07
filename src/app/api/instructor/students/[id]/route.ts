@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
+import { buildStudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -29,6 +30,9 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
         learnerLicenceExpiry: true,
         drivingLicenceNumber: true,
         drivingLicenceExpiry: true,
+        twoWheelerTestDate: true,
+        fourWheelerTestDate: true,
+        drivingTestLocation: true,
         registrationDate: true,
         approvedAt: true,
         assignedInstructorId: true,
@@ -47,6 +51,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
             id: true,
             name: true,
             code: true,
+            vehicleCategory: true,
             hPracticeSessions: true,
             roadPracticeSessions: true,
           },
@@ -106,8 +111,29 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
       );
     }
 
+    const allStudentBookings = await prisma.booking.findMany({
+      where: { studentId: student.id },
+      select: {
+        sessionType: true,
+        scheduledDate: true,
+        status: true,
+        dailyStatus: true,
+      },
+    });
+
+    const profileCard = buildStudentProfileCardData({
+      id: student.id,
+      fullName: student.user.fullName,
+      avatarUrl: student.user.avatarUrl,
+      address: student.address,
+      course: student.course,
+      bookings: allStudentBookings,
+      twoWheelerTestDate: student.twoWheelerTestDate,
+      fourWheelerTestDate: student.fourWheelerTestDate,
+    });
+
     // Security: Instructors never receive payment records, internal admin notes, or rejection metadata
-    return NextResponse.json({ student });
+    return NextResponse.json({ student: { ...student, profileCard } });
   } catch (err) {
     return handleApiError(err);
   }

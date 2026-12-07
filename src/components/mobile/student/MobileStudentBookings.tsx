@@ -38,7 +38,7 @@ interface PracticeSessionRow {
   practiceType: {
     name: string;
     sessionType: "H_PRACTICE" | "ROAD_PRACTICE" | "BASICS" | "MOCK_TEST";
-  };
+  } | null;
   instructor: { id: string; user: { fullName: string } };
   vehicle?: { id: string; registrationNumber: string } | null;
   bookings: Array<{ id: string; status: string }>;
@@ -226,6 +226,7 @@ export function MobileStudentBookings() {
     return true;
   });
   const availableSessions = practiceSessions.filter((ps) => {
+    if (!ps.practiceType) return false;
     if (activeTab === "H_PRACTICE") return ps.practiceType.sessionType === "H_PRACTICE";
     if (activeTab === "ROAD_PRACTICE") return ps.practiceType.sessionType === "ROAD_PRACTICE";
     return true;
@@ -445,12 +446,13 @@ export function MobileStudentBookings() {
               const activeCount = ps.bookings.filter((b) =>
                 ["CONFIRMED", "PENDING"].includes(b.status)
               ).length;
-              const isH = ps.practiceType.sessionType === "H_PRACTICE";
+              const practiceType = ps.practiceType!;
+              const isH = practiceType.sessionType === "H_PRACTICE";
               const isFull = activeCount >= ps.capacity;
               return (
                 <div key={ps.id} className="veena-card p-3 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#1E5BB8]">{ps.practiceType.name}</span>
+                    <span className="font-semibold text-[#1E5BB8]">{practiceType.name}</span>
                     <span className="text-[#4E607A]">
                       {new Date(ps.scheduledDate).toLocaleDateString("en-IN")} • {ps.startTime}
                     </span>
@@ -460,7 +462,7 @@ export function MobileStudentBookings() {
                     disabled={submitting || (!isH && isFull)}
                     onClick={() =>
                       submitBooking({
-                        sessionType: ps.practiceType.sessionType,
+                        sessionType: practiceType.sessionType,
                         scheduledDate: ps.scheduledDate.slice(0, 10),
                         startTime: ps.startTime,
                         endTime: ps.endTime,

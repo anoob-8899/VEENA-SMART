@@ -72,6 +72,8 @@ export async function GET(req: Request) {
         }),
         prisma.practiceSession.findMany({
           where: {
+            isOperationalDuty: false,
+            practiceTypeId: { not: null },
             scheduledDate: { gte: today },
             status: { in: ["CONFIRMED", "PENDING"] },
             practiceType: { sessionType: { in: ["H_PRACTICE", "ROAD_PRACTICE"] } },
@@ -169,19 +171,21 @@ export async function GET(req: Request) {
       };
     });
 
-    const practiceSessions = upcomingPracticeSessions.map((ps) => ({
-      id: ps.id,
-      sessionCode: ps.sessionCode,
-      scheduledDate: ps.scheduledDate,
-      startTime: ps.startTime,
-      endTime: ps.endTime,
-      capacity: ps.capacity,
-      bookedCount: ps._count.bookings,
-      availableSpots: Math.max(0, ps.capacity - ps._count.bookings),
-      practiceType: ps.practiceType,
-      instructor: ps.instructor,
-      vehicle: ps.vehicle,
-    }));
+    const practiceSessions = upcomingPracticeSessions
+      .filter((ps) => ps.practiceType !== null)
+      .map((ps) => ({
+        id: ps.id,
+        sessionCode: ps.sessionCode,
+        scheduledDate: ps.scheduledDate,
+        startTime: ps.startTime,
+        endTime: ps.endTime,
+        capacity: ps.capacity,
+        bookedCount: ps._count.bookings,
+        availableSpots: Math.max(0, ps.capacity - ps._count.bookings),
+        practiceType: ps.practiceType!,
+        instructor: ps.instructor,
+        vehicle: ps.vehicle,
+      }));
 
     return NextResponse.json({
       date: selectedDate.toISOString().slice(0, 10),

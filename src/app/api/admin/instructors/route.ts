@@ -39,7 +39,7 @@ export async function GET() {
       include: {
         user: { select: { id: true, userCode: true, fullName: true, email: true, phone: true, avatarUrl: true, isActive: true } },
         vehicles: { select: { id: true, registrationNumber: true, makeModel: true, status: true } },
-        _count: { select: { students: true, bookings: true, reviews: true } },
+        _count: { select: { students: true, vehicles: true, bookings: true, reviews: true } },
       },
       orderBy: { instructorCode: "asc" },
     });

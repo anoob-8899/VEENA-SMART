@@ -24,7 +24,7 @@ interface PortalShellProps {
   userName: string;
   navItems: NavItem[];
   children: ReactNode;
-  notificationsHref: string;
+  notificationsHref?: string | null;
   mustChangePassword?: boolean;
   changePasswordHref?: string;
 }
@@ -194,15 +194,21 @@ export function PortalShell({
           </div>
 
           <div className="flex items-center gap-3">
-            <Link
-              href={notificationsHref}
-              prefetch={false}
-              className="h-10 w-10 rounded-2xl veena-btn-secondary flex items-center justify-center text-[#102B50] hover:text-[#1E5BB8]"
-              title="Notifications"
+            {notificationsHref && (
+              <Link
+                href={notificationsHref}
+                prefetch={false}
+                className="h-10 w-10 rounded-2xl veena-btn-secondary flex items-center justify-center text-[#102B50] hover:text-[#1E5BB8]"
+                title="Notifications"
+              >
+                <Bell className="h-4 w-4" />
+              </Link>
+            )}
+            <div
+              className={`hidden sm:flex items-center gap-2.5 ${
+                notificationsHref ? "pl-3 border-l border-[#102B50]/[0.08]" : ""
+              }`}
             >
-              <Bell className="h-4 w-4" />
-            </Link>
-            <div className="hidden sm:flex items-center gap-2.5 pl-3 border-l border-[#102B50]/[0.08]">
               <div className="h-9 w-9 rounded-full bg-[#E6F0FD] text-[#102B50] border border-white/80 shadow-xs flex items-center justify-center text-xs font-bold">
                 {userName.slice(0, 2).toUpperCase()}
               </div>

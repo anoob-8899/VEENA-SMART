@@ -12,6 +12,7 @@ import { generateShortCode } from "@/lib/codes";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
 import { dispatchNotification } from "@/lib/integrations/notifications";
+import { buildStudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 const createStudentSchema = z.object({
   fullName: z.string().min(2).max(120),
@@ -153,11 +154,20 @@ export async function GET(req: Request) {
               fullName: true,
               email: true,
               phone: true,
+              avatarUrl: true,
               isActive: true,
             },
           },
           course: true,
           assignedInstructor: { include: { user: { select: { fullName: true } } } },
+          bookings: {
+            select: {
+              sessionType: true,
+              scheduledDate: true,
+              status: true,
+              dailyStatus: true,
+            },
+          },
           payments: {
             select: { amountPaid: true, isRefund: true, totalCourseFee: true, status: true },
             orderBy: { paymentDate: "desc" as const },
@@ -177,11 +187,23 @@ export async function GET(req: Request) {
         stu.payments ?? [],
         stu.discounts ?? []
       );
+      const profileCard = buildStudentProfileCardData({
+        id: stu.id,
+        fullName: stu.user.fullName,
+        avatarUrl: stu.user.avatarUrl,
+        address: stu.address,
+        course: stu.course,
+        bookings: stu.bookings ?? [],
+        twoWheelerTestDate: stu.twoWheelerTestDate,
+        fourWheelerTestDate: stu.fourWheelerTestDate,
+      });
       return {
         ...stu,
+        bookings: undefined,
         payments: undefined,
         discounts: undefined,
         paymentSummary,
+        profileCard,
       };
     });
 

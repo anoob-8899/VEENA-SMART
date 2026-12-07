@@ -2,15 +2,22 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight, Copy, KeyRound, Plus, Search, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, KeyRound, LayoutGrid, Plus, Search, Table2, X } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { EmptyState, ErrorState } from "@/components/ui/CommonStates";
+import { MiniProfileCardSkeleton } from "@/components/profile/MiniProfileCard";
+import { StudentMiniProfileCard } from "@/components/profile/StudentMiniProfileCard";
+import type { StudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 interface StudentRow {
   id: string;
   studentCode: string;
   status: string;
   registrationDate: string;
+  approvedAt?: string | null;
+  address?: string | null;
+  twoWheelerTestDate?: string | null;
+  fourWheelerTestDate?: string | null;
   learnerLicenceNumber?: string | null;
   drivingLicenceNumber?: string | null;
   user: {
@@ -20,8 +27,15 @@ interface StudentRow {
     avatarUrl?: string | null;
     isActive: boolean;
   };
-  course?: { id: string; name: string } | null;
+  course?: {
+    id: string;
+    name: string;
+    vehicleCategory?: string | null;
+    hPracticeSessions?: number | null;
+    roadPracticeSessions?: number | null;
+  } | null;
   assignedInstructor?: { id: string; user: { fullName: string } } | null;
+  profileCard?: StudentProfileCardData;
   paymentSummary?: {
     courseFee: number;
     amountPaid: number;
@@ -87,6 +101,7 @@ export function DesktopAdminStudents() {
   const [sortBy, setSortBy] = useState<"registrationDate" | "studentName">("registrationDate");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
 
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -691,16 +706,43 @@ export function DesktopAdminStudents() {
                 setDateTo("");
                 setPage(1);
               }}
-              className="text-xs font-semibold text-[#1E5BB8] hover:underline ml-auto"
+              className="text-xs font-semibold text-[#1E5BB8] hover:underline"
             >
               Clear Filters
             </button>
           )}
+
+          <div className="ml-auto inline-flex items-center rounded-xl bg-[#F0F5FC] border border-[#D6E6FB] p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode("cards")}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                viewMode === "cards"
+                  ? "bg-white text-[#102B50] shadow-xs"
+                  : "text-[#4E607A] hover:text-[#102B50]"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5 text-[#1E5BB8]" />
+              Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                viewMode === "table"
+                  ? "bg-white text-[#102B50] shadow-xs"
+                  : "text-[#4E607A] hover:text-[#102B50]"
+              }`}
+            >
+              <Table2 className="h-3.5 w-3.5 text-[#1E5BB8]" />
+              Table
+            </button>
+          </div>
         </div>
       </div>
 
       {loading ? (
-        <LoadingState label="Loading Student Directory..." />
+        <MiniProfileCardSkeleton count={3} />
       ) : error ? (
         <ErrorState message={error} onRetry={loadStudents} />
       ) : students.length === 0 ? (
@@ -708,6 +750,78 @@ export function DesktopAdminStudents() {
           title="No Students Found"
           description="No student records match the current search and filter criteria."
         />
+      ) : viewMode === "cards" ? (
+        <div className="space-y-5" data-testid="admin-students-card-list">
+          <div className="space-y-5 max-w-[820px]">
+            {students.map((stu) => (
+              <StudentMiniProfileCard
+                key={stu.id}
+                student={stu}
+                profileHref={`/admin/students/${stu.id}`}
+                testId={`admin-student-card-${stu.id}`}
+                footerSlot={
+                  stu.status === "PENDING" ? (
+                    <div className="veena-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-[#4E607A]">
+                        Pending office review • {stu.studentCode}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyStudentId === stu.id}
+                          onClick={() => approveStudent(stu.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#E6F0FD] text-[#102B50] text-xs font-semibold hover:bg-[#1E5BB8] hover:text-white disabled:opacity-60 transition"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {busyStudentId === stu.id ? "Approving..." : "Approve"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyStudentId === stu.id}
+                          onClick={() => {
+                            setRejectTarget({ id: stu.id, name: stu.user.fullName });
+                            setRejectReason("");
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-red-50/90 text-[#C84B47] text-xs font-semibold hover:bg-red-100 disabled:opacity-60 transition"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  ) : undefined
+                }
+              />
+            ))}
+          </div>
+
+          <div className="veena-card px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#4E607A] max-w-[820px]">
+            <span>
+              Showing {students.length} of {pagination.total} students (Page {pagination.page} of{" "}
+              {pagination.totalPages})
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={pagination.page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 veena-btn-secondary text-xs font-semibold disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={pagination.page >= pagination.totalPages}
+                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 veena-btn-secondary text-xs font-semibold disabled:opacity-40"
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="veena-card overflow-hidden">
           <div className="overflow-x-auto">

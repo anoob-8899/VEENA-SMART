@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { StatusBadge } from "./StatusBadge";
+import type { StudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 export interface StudentRecordDetail {
   id: string;
@@ -28,6 +29,9 @@ export interface StudentRecordDetail {
   learnerLicenceExpiry?: string | null;
   drivingLicenceNumber?: string | null;
   drivingLicenceExpiry?: string | null;
+  twoWheelerTestDate?: string | null;
+  fourWheelerTestDate?: string | null;
+  drivingTestLocation?: string | null;
   registrationDate: string;
   approvedAt?: string | null;
   approvedById?: string | null;
@@ -47,10 +51,12 @@ export interface StudentRecordDetail {
     id: string;
     name: string;
     code: string;
+    vehicleCategory?: string | null;
     feeAmount: number;
     hPracticeSessions: number;
     roadPracticeSessions: number;
   } | null;
+  profileCard?: StudentProfileCardData;
   assignedInstructor?: {
     id: string;
     user: { fullName: string };
@@ -393,6 +399,42 @@ export function StudentRecordView({
                   ? ` (Exp: ${new Date(student.drivingLicenceExpiry).toLocaleDateString()})`
                   : ""}
               </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#4E607A]">Official Driving Test Dates</p>
+              {student.twoWheelerTestDate || student.fourWheelerTestDate ? (
+                <div className="space-y-0.5 font-medium text-[#102B50]">
+                  {student.twoWheelerTestDate && (
+                    <p>
+                      2-Wheeler:{" "}
+                      {new Date(student.twoWheelerTestDate).toLocaleDateString("en-IN", {
+                        timeZone: "Asia/Kolkata",
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </p>
+                  )}
+                  {student.fourWheelerTestDate && (
+                    <p>
+                      4-Wheeler:{" "}
+                      {new Date(student.fourWheelerTestDate).toLocaleDateString("en-IN", {
+                        timeZone: "Asia/Kolkata",
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </p>
+                  )}
+                  {student.drivingTestLocation && (
+                    <p className="text-[11px] text-[#4E607A]">
+                      Location: {student.drivingTestLocation}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="font-medium text-[#4E607A]">Not scheduled</p>
+              )}
             </div>
           </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -20,18 +20,34 @@ import {
   MobilePageHeader,
   MobilePhotoManager,
 } from "@/components/mobile/MobilePrimitives";
+import { StudentProfileModal } from "@/components/mobile/StudentProfileModal";
+import { StudentMiniProfileCard } from "@/components/profile/StudentMiniProfileCard";
 import { computeStudentPaymentSummary } from "@/lib/portal/payments";
+import {
+  buildStudentProfileCardData,
+  type StudentProfileCardData,
+} from "@/lib/portal/student-profile-card";
 
 interface StudentDashboardData {
   student: {
     id: string;
     studentCode: string;
     status: string;
+    approvedAt?: string | null;
     address?: string | null;
     emergencyContact?: string | null;
+    twoWheelerTestDate?: string | null;
+    fourWheelerTestDate?: string | null;
     registrationDate: string;
     user: { fullName: string; email: string; phone: string; avatarUrl?: string | null };
-    course?: { name: string; feeAmount: number; hPracticeSessions: number; roadPracticeSessions: number } | null;
+    course?: {
+      name: string;
+      vehicleCategory?: string | null;
+      feeAmount: number;
+      hPracticeSessions: number;
+      roadPracticeSessions: number;
+    } | null;
+    profileCard?: StudentProfileCardData;
     assignedInstructor?: {
       id: string;
       user: { fullName: string; phone: string };
@@ -74,6 +90,7 @@ export function MobileStudentDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quickEditOpen, setQuickEditOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [phone, setPhone] = useState("");
   const [emergencyContact, setEmergencyContact] = useState("");
   const [address, setAddress] = useState("");
@@ -150,6 +167,29 @@ export function MobileStudentDashboard() {
     }
   }
 
+  const profileCardData = useMemo<StudentProfileCardData | null>(() => {
+    if (!data?.student) return null;
+    const stu = data.student;
+    if (stu.profileCard) {
+      return {
+        ...stu.profileCard,
+        fullName: stu.user.fullName,
+        avatarUrl: stu.user.avatarUrl ?? null,
+        location: stu.address?.trim() || stu.profileCard.location,
+      };
+    }
+    return buildStudentProfileCardData({
+      id: stu.id,
+      fullName: stu.user.fullName,
+      avatarUrl: stu.user.avatarUrl,
+      address: stu.address,
+      course: stu.course,
+      bookings: stu.bookings,
+      twoWheelerTestDate: stu.twoWheelerTestDate,
+      fourWheelerTestDate: stu.fourWheelerTestDate,
+    });
+  }, [data]);
+
   if (loading) return <LoadingState label="Loading your mobile portal..." />;
   if (error || !data) return <ErrorState message={error ?? "Error"} onRetry={load} />;
 
@@ -187,39 +227,36 @@ export function MobileStudentDashboard() {
         badge={<StatusBadge status={student.status} />}
       />
 
-      {/* Mobile Profile Card + Quick Edit Trigger */}
-      <div className="veena-panel p-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-12 w-12 rounded-2xl bg-[#E6F0FD] border border-[#1E5BB8]/20 flex items-center justify-center overflow-hidden shrink-0">
-            {student.user.avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={student.user.avatarUrl}
-                alt={student.user.fullName}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <span className="text-base font-semibold text-[#102B50]">
-                {student.user.fullName.charAt(0).toUpperCase()}
-              </span>
-            )}
+      {/* Universal Mini Profile Card + Quick Edit & ID Card Actions */}
+      <StudentMiniProfileCard
+        student={{
+          ...student,
+          profileCard: profileCardData ?? undefined,
+        }}
+        profileHref="/student/profile"
+        testId="mobile-student-dashboard-mini-profile"
+        footerSlot={
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setProfileModalOpen(true)}
+              data-testid="student-profile-bar-trigger"
+              className="min-h-[42px] px-3 veena-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-[#1E5BB8]" />
+              ID Card Preview
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuickEditOpen(true)}
+              className="min-h-[42px] px-3 veena-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              Quick Edit
+            </button>
           </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#102B50] truncate">
-              {student.user.fullName}
-            </p>
-            <p className="text-[11px] text-[#4E607A] truncate">{student.user.phone}</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setQuickEditOpen(true)}
-          className="px-3 py-2 veena-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
-        >
-          <Edit3 className="h-3.5 w-3.5" />
-          Quick Edit
-        </button>
-      </div>
+        }
+      />
 
       {!isApproved && (
         <div className="rounded-2xl border border-amber-200/80 bg-amber-50/85 p-4 flex items-start gap-2.5 text-xs">
@@ -496,6 +533,12 @@ export function MobileStudentDashboard() {
           </div>
         </form>
       </MobileBottomSheet>
+
+      <StudentProfileModal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        profile={profileCardData}
+      />
     </div>
   );
 }

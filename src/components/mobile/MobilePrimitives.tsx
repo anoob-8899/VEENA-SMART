@@ -173,6 +173,7 @@ export function MobilePhotoManager({
   disabled = false,
   disabledReason,
   onChanged,
+  onProfileTap,
 }: {
   role: PhotoTargetRole;
   fullName: string;
@@ -183,6 +184,7 @@ export function MobilePhotoManager({
   disabled?: boolean;
   disabledReason?: string;
   onChanged: (nextAvatarUrl: string | null) => void;
+  onProfileTap?: () => void;
 }) {
   const inputId = useId();
   const [busy, setBusy] = useState(false);
@@ -239,24 +241,51 @@ export function MobilePhotoManager({
 
   return (
     <div className="veena-card p-4 space-y-3" data-testid="mobile-photo-manager">
-      <div className="flex items-center gap-3.5">
-        <div className="h-16 w-16 rounded-2xl bg-[#E6F0FD] border border-[#1E5BB8]/20 flex items-center justify-center overflow-hidden shrink-0">
-          {avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={avatarUrl} alt={fullName} className="h-full w-full object-cover" />
-          ) : (
-            <span className="text-xl font-semibold text-[#102B50]">
-              {fullName.charAt(0).toUpperCase() || "V"}
-            </span>
-          )}
+      {onProfileTap ? (
+        <button
+          type="button"
+          onClick={onProfileTap}
+          data-testid="student-photo-manager-profile-trigger"
+          className="w-full flex items-center gap-3.5 text-left rounded-2xl transition active:scale-[0.99]"
+          aria-label={`View expanded profile for ${fullName}`}
+        >
+          <div className="h-16 w-16 rounded-2xl bg-[#E6F0FD] border border-[#1E5BB8]/20 flex items-center justify-center overflow-hidden shrink-0">
+            {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatarUrl} alt={fullName} className="h-full w-full object-cover" />
+            ) : (
+              <span className="text-xl font-semibold text-[#102B50]">
+                {fullName.charAt(0).toUpperCase() || "V"}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-[#102B50] truncate">{fullName}</p>
+            <p className="text-[11px] text-[#4E607A] mt-0.5">
+              Tap to view profile card • JPG, PNG or WebP up to 5 MB.
+            </p>
+          </div>
+        </button>
+      ) : (
+        <div className="flex items-center gap-3.5">
+          <div className="h-16 w-16 rounded-2xl bg-[#E6F0FD] border border-[#1E5BB8]/20 flex items-center justify-center overflow-hidden shrink-0">
+            {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatarUrl} alt={fullName} className="h-full w-full object-cover" />
+            ) : (
+              <span className="text-xl font-semibold text-[#102B50]">
+                {fullName.charAt(0).toUpperCase() || "V"}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-[#102B50] truncate">{fullName}</p>
+            <p className="text-[11px] text-[#4E607A] mt-0.5">
+              JPG, PNG or WebP up to 5 MB (stored securely via Cloudinary).
+            </p>
+          </div>
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-[#102B50] truncate">{fullName}</p>
-          <p className="text-[11px] text-[#4E607A] mt-0.5">
-            JPG, PNG or WebP up to 5 MB (stored securely via Cloudinary).
-          </p>
-        </div>
-      </div>
+      )}
 
       {disabled && disabledReason && (
         <div className="rounded-xl bg-amber-50/90 border border-amber-200/80 px-3 py-2 text-[11px] text-[#9B6B16] flex items-center gap-1.5">

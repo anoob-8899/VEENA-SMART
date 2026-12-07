@@ -68,6 +68,9 @@ export function MobileAdminStudentDetail() {
     learnerLicenceExpiry: "",
     drivingLicenceNumber: "",
     drivingLicenceExpiry: "",
+    twoWheelerTestDate: "",
+    fourWheelerTestDate: "",
+    drivingTestLocation: "",
     notes: "",
   });
 
@@ -168,6 +171,9 @@ export function MobileAdminStudentDetail() {
         learnerLicenceExpiry: toDateInputValue(res.stu.learnerLicenceExpiry),
         drivingLicenceNumber: res.stu.drivingLicenceNumber ?? "",
         drivingLicenceExpiry: toDateInputValue(res.stu.drivingLicenceExpiry),
+        twoWheelerTestDate: toDateInputValue(res.stu.twoWheelerTestDate),
+        fourWheelerTestDate: toDateInputValue(res.stu.fourWheelerTestDate),
+        drivingTestLocation: res.stu.drivingTestLocation ?? "",
         notes: res.stu.notes ?? "",
       });
       setPaymentForm((prev) => ({
@@ -239,6 +245,9 @@ export function MobileAdminStudentDetail() {
         learnerLicenceExpiry: editForm.learnerLicenceExpiry || null,
         drivingLicenceNumber: editForm.drivingLicenceNumber || null,
         drivingLicenceExpiry: editForm.drivingLicenceExpiry || null,
+        twoWheelerTestDate: editForm.twoWheelerTestDate || null,
+        fourWheelerTestDate: editForm.fourWheelerTestDate || null,
+        drivingTestLocation: editForm.drivingTestLocation || null,
         notes: editForm.notes || null,
       },
       "Student profile updated."
@@ -741,6 +750,42 @@ export function MobileAdminStudentDetail() {
               className="w-full px-3 py-2.5 veena-input text-sm"
             />
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#4E607A] mb-1">
+                2W Official Test Date
+              </label>
+              <input
+                type="date"
+                value={editForm.twoWheelerTestDate}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, twoWheelerTestDate: e.target.value })
+                }
+                className="w-full px-3 py-2.5 veena-input text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#4E607A] mb-1">
+                4W Official Test Date
+              </label>
+              <input
+                type="date"
+                value={editForm.fourWheelerTestDate}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, fourWheelerTestDate: e.target.value })
+                }
+                className="w-full px-3 py-2.5 veena-input text-sm"
+              />
+            </div>
+          </div>
+          <input
+            placeholder="Official Test Location (optional)"
+            value={editForm.drivingTestLocation}
+            onChange={(e) =>
+              setEditForm({ ...editForm, drivingTestLocation: e.target.value })
+            }
+            className="w-full px-3 py-2.5 veena-input text-sm"
+          />
           <textarea
             rows={2}
             placeholder="Admin notes"

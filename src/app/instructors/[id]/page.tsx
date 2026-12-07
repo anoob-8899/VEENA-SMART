@@ -3,16 +3,25 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, BadgeCheck, Briefcase, Car, Star, Users } from "lucide-react";
 import { PublicNav } from "@/components/layout/PublicNav";
 import { PublicFooter } from "@/components/layout/PublicFooter";
+import { getCachedVerifiedSession } from "@/lib/page-auth";
+import { getOptimizedAvatarUrl } from "@/lib/portal/student-profile-card";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 export default async function InstructorProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ from?: string }>;
 }) {
   const { id } = await params;
+  const resolvedSearch = searchParams ? await searchParams : {};
+  const { session } = await getCachedVerifiedSession();
+  const fromAdmin = resolvedSearch.from === "admin" && session?.role === "ADMIN";
+  const backHref = fromAdmin ? "/admin/instructors" : "/instructors";
+  const backLabel = fromAdmin ? "Back to Admin Instructors" : "Back to Instructors";
 
   const instructor = await prisma.instructorProfile
     .findUnique({
@@ -39,25 +48,36 @@ export default async function InstructorProfilePage({
       <PublicNav />
       <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 py-10 w-full space-y-6">
         <Link
-          href="/instructors"
+          href={backHref}
           className="inline-flex items-center gap-2 text-sm font-semibold text-[#102B50] hover:text-[#1E5BB8] transition"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to Instructors
+          {backLabel}
         </Link>
 
         {/* Hero Profile Card */}
         <div className="veena-panel p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div className="flex items-center gap-4">
-              <div className="h-20 w-20 rounded-2xl bg-[#E6F0FD] text-[#102B50] border border-white/80 flex items-center justify-center text-2xl font-semibold shrink-0 shadow-xs">
-                {instructor.user.fullName
-                  .split(" ")
-                  .map((p) => p[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </div>
+              {getOptimizedAvatarUrl(instructor.user.avatarUrl) ? (
+                <div className="h-20 w-20 rounded-full p-[3px] bg-gradient-to-br from-[#2B7AE4] to-[#1E5BB8] shrink-0 shadow-xs">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={getOptimizedAvatarUrl(instructor.user.avatarUrl)!}
+                    alt={instructor.user.fullName}
+                    className="h-full w-full rounded-full object-cover bg-white p-[2px]"
+                  />
+                </div>
+              ) : (
+                <div className="h-20 w-20 rounded-full bg-[#E6F0FD] text-[#102B50] border-2 border-white flex items-center justify-center text-2xl font-semibold shrink-0 shadow-xs">
+                  {instructor.user.fullName
+                    .split(" ")
+                    .map((p) => p[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </div>
+              )}
               <div>
                 <p className="text-xs font-semibold text-[#1E5BB8]">
                   {instructor.specialisations[0] ?? "Driving Instructor"}

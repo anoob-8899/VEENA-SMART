@@ -56,6 +56,9 @@ export function DesktopAdminStudentDetail() {
     learnerLicenceExpiry: "",
     drivingLicenceNumber: "",
     drivingLicenceExpiry: "",
+    twoWheelerTestDate: "",
+    fourWheelerTestDate: "",
+    drivingTestLocation: "",
     avatarUrl: "",
     notes: "",
   });
@@ -158,6 +161,9 @@ export function DesktopAdminStudentDetail() {
         learnerLicenceExpiry: toDateInput(res.stu.learnerLicenceExpiry),
         drivingLicenceNumber: res.stu.drivingLicenceNumber ?? "",
         drivingLicenceExpiry: toDateInput(res.stu.drivingLicenceExpiry),
+        twoWheelerTestDate: toDateInput(res.stu.twoWheelerTestDate),
+        fourWheelerTestDate: toDateInput(res.stu.fourWheelerTestDate),
+        drivingTestLocation: res.stu.drivingTestLocation ?? "",
         avatarUrl: res.stu.user.avatarUrl ?? "",
         notes: res.stu.notes ?? "",
       });
@@ -233,6 +239,9 @@ export function DesktopAdminStudentDetail() {
         learnerLicenceExpiry: editForm.learnerLicenceExpiry || null,
         drivingLicenceNumber: editForm.drivingLicenceNumber || null,
         drivingLicenceExpiry: editForm.drivingLicenceExpiry || null,
+        twoWheelerTestDate: editForm.twoWheelerTestDate || null,
+        fourWheelerTestDate: editForm.fourWheelerTestDate || null,
+        drivingTestLocation: editForm.drivingTestLocation || null,
         avatarUrl: editForm.avatarUrl || null,
         notes: editForm.notes || null,
       },
@@ -712,6 +721,33 @@ export function DesktopAdminStudentDetail() {
                     type="date"
                     value={editForm.drivingLicenceExpiry}
                     onChange={(e) => setEditForm({ ...editForm, drivingLicenceExpiry: e.target.value })}
+                    className="w-full px-3 py-2 veena-input text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#102B50] mb-1">Two-Wheeler Test Date</label>
+                  <input
+                    type="date"
+                    value={editForm.twoWheelerTestDate}
+                    onChange={(e) => setEditForm({ ...editForm, twoWheelerTestDate: e.target.value })}
+                    className="w-full px-3 py-2 veena-input text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#102B50] mb-1">Four-Wheeler Test Date</label>
+                  <input
+                    type="date"
+                    value={editForm.fourWheelerTestDate}
+                    onChange={(e) => setEditForm({ ...editForm, fourWheelerTestDate: e.target.value })}
+                    className="w-full px-3 py-2 veena-input text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#102B50] mb-1">Official Test Location</label>
+                  <input
+                    placeholder="e.g. Changanassery RTO Ground"
+                    value={editForm.drivingTestLocation}
+                    onChange={(e) => setEditForm({ ...editForm, drivingTestLocation: e.target.value })}
                     className="w-full px-3 py-2 veena-input text-sm"
                   />
                 </div>

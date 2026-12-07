@@ -286,7 +286,7 @@ async function runGuestBookingTx(params: {
             },
           },
         });
-        if (!ps || ps.status === "CANCELLED") {
+        if (!ps || ps.isOperationalDuty || ps.status === "CANCELLED" || !ps.practiceType) {
           throw new GuestBookingError("Selected scheduled practice session is no longer available.", 404);
         }
         if (ps.practiceType.sessionType !== params.sessionType) {

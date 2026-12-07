@@ -16,16 +16,28 @@ import {
 } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { StudentMiniProfileCard } from "@/components/profile/StudentMiniProfileCard";
+import type { StudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 interface StudentDashboardData {
   student: {
     id: string;
     studentCode: string;
     status: string;
+    address?: string | null;
+    twoWheelerTestDate?: string | null;
+    fourWheelerTestDate?: string | null;
     registrationDate: string;
     approvedAt?: string | null;
     user: { fullName: string; email: string; phone: string; avatarUrl?: string | null };
-    course?: { name: string; feeAmount: number; hPracticeSessions: number; roadPracticeSessions: number } | null;
+    course?: {
+      name: string;
+      vehicleCategory?: string | null;
+      feeAmount: number;
+      hPracticeSessions: number;
+      roadPracticeSessions: number;
+    } | null;
+    profileCard?: StudentProfileCardData;
     assignedInstructor?: {
       id: string;
       user: { fullName: string; phone: string };
@@ -150,44 +162,19 @@ export function DesktopStudentDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Welcome & Profile Summary Banner */}
-      <div className="veena-panel p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="h-14 w-14 rounded-2xl bg-[#E6F0FD] border border-[#1E5BB8]/20 flex items-center justify-center overflow-hidden shrink-0">
-            {student.user.avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={student.user.avatarUrl}
-                alt={student.user.fullName}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <span className="text-lg font-semibold text-[#102B50]">
-                {student.user.fullName.charAt(0).toUpperCase()}
-              </span>
-            )}
-          </div>
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl font-light text-[#102B50]">
-                Welcome, {student.user.fullName}
-              </h1>
-              <StatusBadge status={student.status} />
-            </div>
-            <p className="text-sm text-[#4E607A] mt-1">
-              Student ID: <span className="font-medium text-[#102B50]">{student.studentCode}</span> •{" "}
-              {student.course?.name ?? "Course assignment pending"}
-            </p>
-          </div>
+      {/* Welcome Header & Quick Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-light text-[#102B50]">
+            Welcome, {student.user.fullName}
+          </h1>
+          <p className="text-sm text-[#4E607A] mt-0.5">
+            Student ID: <span className="font-medium text-[#102B50]">{student.studentCode}</span> •{" "}
+            {student.course?.name ?? "Course assignment pending"}
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Link
-            href="/student/profile"
-            className="px-4 py-2.5 veena-btn-secondary text-xs font-semibold"
-          >
-            My Profile
-          </Link>
           {isApproved && (
             <>
               <Link
@@ -206,6 +193,15 @@ export function DesktopStudentDashboard() {
             </>
           )}
         </div>
+      </div>
+
+      {/* Self Mini Profile Preview */}
+      <div className="max-w-[820px]">
+        <StudentMiniProfileCard
+          student={student}
+          profileHref="/student/profile"
+          testId="student-dashboard-mini-profile"
+        />
       </div>
 
       {/* Pending / Restricted Notice */}

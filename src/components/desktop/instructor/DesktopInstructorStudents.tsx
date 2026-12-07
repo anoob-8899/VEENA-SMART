@@ -1,17 +1,33 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { Search } from "lucide-react";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { EmptyState, ErrorState } from "@/components/ui/CommonStates";
+import { MiniProfileCardSkeleton } from "@/components/profile/MiniProfileCard";
+import { StudentMiniProfileCard } from "@/components/profile/StudentMiniProfileCard";
+import type { StudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 interface AssignedStudent {
   id: string;
   studentCode: string;
   status: string;
-  user: { fullName: string; phone: string; email: string };
-  course?: { name: string } | null;
+  approvedAt?: string | null;
+  address?: string | null;
+  twoWheelerTestDate?: string | null;
+  fourWheelerTestDate?: string | null;
+  user: {
+    fullName: string;
+    phone: string;
+    email: string;
+    avatarUrl?: string | null;
+  };
+  course?: {
+    name: string;
+    vehicleCategory?: string | null;
+    hPracticeSessions?: number | null;
+    roadPracticeSessions?: number | null;
+  } | null;
+  profileCard?: StudentProfileCardData;
 }
 
 export function DesktopInstructorStudents() {
@@ -82,32 +98,20 @@ export function DesktopInstructorStudents() {
       </div>
 
       {loading ? (
-        <LoadingState />
+        <MiniProfileCardSkeleton count={3} />
       ) : error ? (
         <ErrorState message={error} onRetry={load} />
       ) : filtered.length === 0 ? (
         <EmptyState title="No Assigned Students" description="Students assigned to you by the Admin will appear here." />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="space-y-5 max-w-[820px]" data-testid="instructor-students-card-list">
           {filtered.map((stu) => (
-            <Link
+            <StudentMiniProfileCard
               key={stu.id}
-              href={`/instructor/students/${stu.id}`}
-              className="veena-card veena-card-hover p-5 flex flex-col justify-between gap-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="text-xs font-semibold text-[#1E5BB8]">{stu.studentCode}</span>
-                  <h3 className="text-base font-semibold text-[#102B50] mt-0.5">{stu.user.fullName}</h3>
-                  <p className="text-xs text-[#4E607A] mt-0.5">{stu.user.phone}</p>
-                </div>
-                <StatusBadge status={stu.status} />
-              </div>
-              <div className="pt-3 border-t border-[#102B50]/[0.06] flex items-center justify-between text-xs">
-                <span className="text-[#4E607A]">{stu.course?.name ?? "Course pending"}</span>
-                <span className="font-semibold text-[#1E5BB8]">Open Record →</span>
-              </div>
-            </Link>
+              student={stu}
+              profileHref={`/instructor/students/${stu.id}`}
+              testId={`instructor-student-card-${stu.id}`}
+            />
           ))}
         </div>
       )}

@@ -4,12 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   Check,
+  Edit3,
   Filter,
+  MapPin,
   MessageSquare,
   Play,
   Plus,
   RefreshCw,
   Search,
+  Trash2,
   UserCheck,
   X,
 } from "lucide-react";
@@ -21,6 +24,14 @@ import {
   MobilePillTabs,
 } from "@/components/mobile/MobilePrimitives";
 import { toDurationMinutes } from "@/lib/portal/format";
+import {
+  ACTIVITY_TYPE_META,
+  ACTIVITY_TYPE_OPTIONS,
+  DUTY_TASK_STATUS_OPTIONS,
+  type DutyTaskStatusValue,
+  type InstructorActivityTypeValue,
+} from "@/lib/portal/instructor-schedule";
+import { formatTime12h, getIstDateKey } from "@/lib/timezone";
 
 interface BookingRow {
   id: string;
@@ -65,14 +76,39 @@ interface SelectOption {
   label: string;
 }
 
-type OpsTab = "roster" | "h_queue" | "road_scheduler";
+type OpsTab = "roster" | "h_queue" | "road_scheduler" | "duties";
+
+interface OperationalDutyRow {
+  id: string;
+  sessionCode: string;
+  activityType: InstructorActivityTypeValue | null;
+  title: string | null;
+  scheduledDate: string;
+  startTime: string;
+  endTime: string;
+  location: string | null;
+  notes: string | null;
+  taskStatus: DutyTaskStatusValue;
+  instructor: { id: string; user: { fullName: string } };
+  vehicle?: { id: string; registrationNumber: string; makeModel: string } | null;
+  dutyStudents: Array<{
+    id: string;
+    studentId: string;
+    student: {
+      id: string;
+      studentCode: string;
+      user: { fullName: string };
+    };
+  }>;
+}
 
 export function MobileAdminBookings() {
   const [bookings, setBookings] = useState<BookingRow[]>([]);
+  const [duties, setDuties] = useState<OperationalDutyRow[]>([]);
   const [hPracticeCapacity, setHPracticeCapacity] = useState(1);
   const [hQueueHistory, setHQueueHistory] = useState<QueueHistoryRow[]>([]);
   const [students, setStudents] = useState<
-    Array<{ id: string; studentCode: string; user: { fullName: string } }>
+    Array<{ id: string; studentCode: string; assignedInstructorId?: string | null; user: { fullName: string } }>
   >([]);
   const [instructors, setInstructors] = useState<SelectOption[]>([]);
   const [vehicles, setVehicles] = useState<
@@ -94,7 +130,7 @@ export function MobileAdminBookings() {
     return "roster";
   });
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getIstDateKey();
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [showAllDates, setShowAllDates] = useState(false);
   const [search, setSearch] = useState("");
@@ -113,6 +149,35 @@ export function MobileAdminBookings() {
     scheduledDate: todayIso,
     startTime: "07:00",
     endTime: "07:45",
+    location: "",
+  });
+
+  const [dutySheetOpen, setDutySheetOpen] = useState(false);
+  const [editingDutyId, setEditingDutyId] = useState<string | null>(null);
+  const [dutyForm, setDutyForm] = useState<{
+    instructorId: string;
+    activityType: InstructorActivityTypeValue;
+    title: string;
+    scheduledDate: string;
+    startTime: string;
+    endTime: string;
+    vehicleId: string;
+    location: string;
+    notes: string;
+    taskStatus: DutyTaskStatusValue;
+    studentIds: string[];
+  }>({
+    instructorId: "",
+    activityType: "FOUR_WHEELER_ROAD_PRACTICE",
+    title: ACTIVITY_TYPE_META.FOUR_WHEELER_ROAD_PRACTICE.label,
+    scheduledDate: todayIso,
+    startTime: "07:00",
+    endTime: "09:00",
+    vehicleId: "",
+    location: "",
+    notes: "",
+    taskStatus: "SCHEDULED",
+    studentIds: [],
   });
 
   const [noteTarget, setNoteTarget] = useState<BookingRow | null>(null);
@@ -136,8 +201,9 @@ export function MobileAdminBookings() {
   const [cancelReason, setCancelReason] = useState("");
 
   const fetchAll = useCallback(async () => {
-    const [bRes, sRes, iRes, vRes] = await Promise.all([
+    const [bRes, dRes, sRes, iRes, vRes] = await Promise.all([
       fetch("/api/bookings"),
+      fetch("/api/practice-sessions?includeDuties=1"),
       fetch("/api/admin/students?minimal=1"),
       fetch("/api/admin/instructors"),
       fetch("/api/admin/vehicles"),
@@ -148,10 +214,13 @@ export function MobileAdminBookings() {
       hPracticeCapacity?: number;
       hQueueHistory?: QueueHistoryRow[];
     };
+    const dutiesList = dRes.ok
+      ? ((await dRes.json()) as { practiceSessions: OperationalDutyRow[] }).practiceSessions ?? []
+      : [];
 
     const sList = sRes.ok
       ? ((await sRes.json()) as {
-          students: Array<{ id: string; studentCode: string; user: { fullName: string } }>;
+          students: Array<{ id: string; studentCode: string; assignedInstructorId?: string | null; user: { fullName: string } }>;
         }).students
       : [];
     const iList = iRes.ok
@@ -167,6 +236,7 @@ export function MobileAdminBookings() {
 
     return {
       bookings: bJson.bookings,
+      duties: dutiesList,
       hPracticeCapacity: bJson.hPracticeCapacity ?? 1,
       hQueueHistory: bJson.hQueueHistory ?? [],
       students: sList,
@@ -178,7 +248,10 @@ export function MobileAdminBookings() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const bRes = await fetch("/api/bookings");
+      const [bRes, dRes] = await Promise.all([
+        fetch("/api/bookings"),
+        fetch("/api/practice-sessions?includeDuties=1"),
+      ]);
       if (!bRes.ok) throw new Error("Failed to load bookings.");
       const bJson = (await bRes.json()) as {
         bookings: BookingRow[];
@@ -188,6 +261,10 @@ export function MobileAdminBookings() {
       setBookings(bJson.bookings);
       setHPracticeCapacity(bJson.hPracticeCapacity ?? 1);
       setHQueueHistory(bJson.hQueueHistory ?? []);
+      if (dRes.ok) {
+        const dJson = (await dRes.json()) as { practiceSessions: OperationalDutyRow[] };
+        setDuties(dJson.practiceSessions ?? []);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error loading operations");
     } finally {
@@ -201,6 +278,7 @@ export function MobileAdminBookings() {
       .then((res) => {
         if (!active) return;
         setBookings(res.bookings);
+        setDuties(res.duties);
         setHPracticeCapacity(res.hPracticeCapacity);
         setHQueueHistory(res.hQueueHistory);
         setStudents(res.students);
@@ -251,7 +329,11 @@ export function MobileAdminBookings() {
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, vehicleId: form.vehicleId || null }),
+        body: JSON.stringify({
+          ...form,
+          vehicleId: form.vehicleId || null,
+          location: form.location.trim() || null,
+        }),
       });
       if (res.ok) {
         setCreateOpen(false);
@@ -261,6 +343,82 @@ export function MobileAdminBookings() {
         const d = (await res.json().catch(() => ({}))) as { error?: string };
         setActionError(d.error || "Could not create booking.");
       }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function openNewDutySheet() {
+    setEditingDutyId(null);
+    setDutyForm({
+      instructorId: instructors[0]?.id ?? "",
+      activityType: "FOUR_WHEELER_ROAD_PRACTICE",
+      title: ACTIVITY_TYPE_META.FOUR_WHEELER_ROAD_PRACTICE.label,
+      scheduledDate: selectedDate || todayIso,
+      startTime: "07:00",
+      endTime: "09:00",
+      vehicleId: "",
+      location: "",
+      notes: "",
+      taskStatus: "SCHEDULED",
+      studentIds: [],
+    });
+    setDutySheetOpen(true);
+  }
+
+  async function handleSaveDuty(e: React.FormEvent) {
+    e.preventDefault();
+    setActionError(null);
+    setActionSuccess(null);
+    setBusyId(editingDutyId ?? "create-duty");
+    try {
+      const endpoint = editingDutyId
+        ? `/api/practice-sessions/${editingDutyId}`
+        : "/api/practice-sessions";
+      const res = await fetch(endpoint, {
+        method: editingDutyId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          isOperationalDuty: true,
+          instructorId: dutyForm.instructorId,
+          activityType: dutyForm.activityType,
+          title: dutyForm.title.trim() || ACTIVITY_TYPE_META[dutyForm.activityType].label,
+          scheduledDate: dutyForm.scheduledDate,
+          startTime: dutyForm.startTime,
+          endTime: dutyForm.endTime,
+          vehicleId: dutyForm.vehicleId || null,
+          location: dutyForm.location.trim() || null,
+          notes: dutyForm.notes.trim() || null,
+          taskStatus: dutyForm.taskStatus,
+          studentIds: dutyForm.studentIds,
+        }),
+      });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(d.error || "Could not save duty.");
+        return;
+      }
+      setDutySheetOpen(false);
+      setActionSuccess(editingDutyId ? "Duty updated." : "Instructor duty assigned.");
+      await load();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function deleteDuty(dutyId: string) {
+    setBusyId(dutyId);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await fetch(`/api/practice-sessions/${dutyId}`, { method: "DELETE" });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(d.error || "Could not remove duty.");
+        return;
+      }
+      setActionSuccess("Instructor duty removed.");
+      await load();
     } finally {
       setBusyId(null);
     }
@@ -352,9 +510,17 @@ export function MobileAdminBookings() {
   const dateScopedBookings = useMemo(() => {
     return bookings.filter((b) => {
       if (showAllDates) return true;
-      return b.scheduledDate.slice(0, 10) === selectedDate;
+      return getIstDateKey(b.scheduledDate) === selectedDate;
     });
   }, [bookings, selectedDate, showAllDates]);
+
+  const dateScopedDuties = useMemo(() => {
+    return duties.filter((d) => {
+      if (!showAllDates && getIstDateKey(d.scheduledDate) !== selectedDate) return false;
+      if (instructorFilter && d.instructor.id !== instructorFilter) return false;
+      return true;
+    });
+  }, [duties, selectedDate, showAllDates, instructorFilter]);
 
   const rosterSummary = useMemo(() => {
     const active = dateScopedBookings.filter((b) => b.status !== "CANCELLED");
@@ -433,15 +599,23 @@ export function MobileAdminBookings() {
               className="flex-1 min-h-[42px] veena-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
             >
               <Plus className="h-4 w-4" />
-              Schedule Session
+              Session
+            </button>
+            <button
+              type="button"
+              onClick={openNewDutySheet}
+              className="flex-1 min-h-[42px] veena-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <Plus className="h-4 w-4 text-[#1E5BB8]" />
+              Assign Duty
             </button>
             <button
               type="button"
               onClick={() => setFilterOpen(true)}
-              className="min-h-[42px] px-3.5 veena-btn-secondary text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[42px] px-3 veena-btn-secondary text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Filter className="h-3.5 w-3.5 text-[#1E5BB8]" />
-              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+              {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}
             </button>
           </div>
         }
@@ -521,6 +695,7 @@ export function MobileAdminBookings() {
           { key: "roster", label: "Roster", count: filteredRoster.length },
           { key: "h_queue", label: "H-Queue", count: hPracticeActive.length + hPracticeWaiting.length },
           { key: "road_scheduler", label: "Road", count: roadBookings.length },
+          { key: "duties", label: "Duties", count: dateScopedDuties.length },
         ]}
       />
 
@@ -801,6 +976,81 @@ export function MobileAdminBookings() {
             </div>
           )}
         </div>
+      ) : activeTab === "duties" ? (
+        dateScopedDuties.length === 0 ? (
+          <EmptyState
+            title="No Duties Assigned"
+            description="Assign instructor operational duties using the Assign Duty button."
+          />
+        ) : (
+          <div className="space-y-3">
+            {dateScopedDuties.map((d) => {
+              const actType = (d.activityType ?? "OTHER_DUTY") as InstructorActivityTypeValue;
+              const title = d.title?.trim() || ACTIVITY_TYPE_META[actType].label;
+              return (
+                <div key={d.id} className="veena-card p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[11px] font-semibold text-[#1E5BB8]">
+                        {d.sessionCode}
+                      </span>
+                      <h3 className="text-sm font-semibold text-[#102B50] truncate">{title}</h3>
+                      <p className="text-xs text-[#4E607A]">
+                        {getIstDateKey(d.scheduledDate)} • {formatTime12h(d.startTime)}–
+                        {formatTime12h(d.endTime)}
+                      </p>
+                      <p className="text-xs text-[#4E607A]">
+                        Instructor: {d.instructor.user.fullName}
+                        {d.location ? ` • ${d.location}` : ""}
+                      </p>
+                    </div>
+                    <StatusBadge status={d.taskStatus} />
+                  </div>
+                  {d.dutyStudents.length > 0 && (
+                    <p className="text-xs text-[#102B50] bg-[#F0F5FC] px-3 py-1.5 rounded-xl">
+                      Students ({d.dutyStudents.length}):{" "}
+                      {d.dutyStudents.map((ds) => ds.student.user.fullName).join(", ")}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-2 pt-1 border-t border-[#102B50]/[0.06]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingDutyId(d.id);
+                        setDutyForm({
+                          instructorId: d.instructor.id,
+                          activityType: actType,
+                          title,
+                          scheduledDate: getIstDateKey(d.scheduledDate),
+                          startTime: d.startTime,
+                          endTime: d.endTime,
+                          vehicleId: d.vehicle?.id ?? "",
+                          location: d.location ?? "",
+                          notes: d.notes ?? "",
+                          taskStatus: d.taskStatus,
+                          studentIds: d.dutyStudents.map((ds) => ds.studentId),
+                        });
+                        setDutySheetOpen(true);
+                      }}
+                      className="flex-1 min-h-[38px] veena-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1"
+                    >
+                      <Edit3 className="h-3.5 w-3.5 text-[#1E5BB8]" />
+                      Edit Duty
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === d.id}
+                      onClick={() => deleteDuty(d.id)}
+                      className="min-h-[38px] px-3 rounded-xl bg-red-50 text-[#C84B47] text-xs font-semibold inline-flex items-center justify-center"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
       ) : roadBookings.length === 0 ? (
         <EmptyState title="No Road Sessions" description="No road practice bookings for this date." />
       ) : (
@@ -1052,12 +1302,236 @@ export function MobileAdminBookings() {
               />
             </div>
           </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#102B50] mb-1">
+              Location (optional)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Changanassery Ground"
+              value={form.location}
+              onChange={(e) => setForm({ ...form, location: e.target.value })}
+              className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+            />
+          </div>
           <button
             type="submit"
             disabled={busyId === "create"}
             className="w-full min-h-[44px] veena-btn-primary text-xs font-semibold"
           >
             {busyId === "create" ? "Scheduling..." : "Create Booking"}
+          </button>
+        </form>
+      </MobileBottomSheet>
+
+      {/* Assign / Edit Instructor Duty Sheet */}
+      <MobileBottomSheet
+        open={dutySheetOpen}
+        onClose={() => setDutySheetOpen(false)}
+        title={editingDutyId ? "Edit Instructor Duty" : "Assign Instructor Duty"}
+      >
+        <form onSubmit={handleSaveDuty} className="space-y-3">
+          {actionError && (
+            <div className="rounded-xl border border-[#EF4444]/25 bg-[#EF4444]/10 px-3 py-2 text-xs font-medium text-[#991B1B]">
+              {actionError}
+            </div>
+          )}
+          <div>
+            <label className="block text-xs font-semibold text-[#102B50] mb-1">Instructor</label>
+            <select
+              required
+              value={dutyForm.instructorId}
+              onChange={(e) => setDutyForm({ ...dutyForm, instructorId: e.target.value })}
+              className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+            >
+              <option value="">Select instructor...</option>
+              {instructors.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#102B50] mb-1">Activity Type</label>
+            <select
+              required
+              value={dutyForm.activityType}
+              onChange={(e) => {
+                const nextType = e.target.value as InstructorActivityTypeValue;
+                const prevDefault = ACTIVITY_TYPE_META[dutyForm.activityType].label;
+                const shouldSync = !dutyForm.title.trim() || dutyForm.title === prevDefault;
+                setDutyForm({
+                  ...dutyForm,
+                  activityType: nextType,
+                  title: shouldSync ? ACTIVITY_TYPE_META[nextType].label : dutyForm.title,
+                });
+              }}
+              className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+            >
+              {ACTIVITY_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#102B50] mb-1">Activity Name</label>
+            <input
+              type="text"
+              required
+              value={dutyForm.title}
+              onChange={(e) => setDutyForm({ ...dutyForm, title: e.target.value })}
+              className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-[#102B50] mb-1">Date</label>
+              <input
+                type="date"
+                required
+                value={dutyForm.scheduledDate}
+                onChange={(e) => setDutyForm({ ...dutyForm, scheduledDate: e.target.value })}
+                className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#102B50] mb-1">Status</label>
+              <select
+                value={dutyForm.taskStatus}
+                onChange={(e) =>
+                  setDutyForm({ ...dutyForm, taskStatus: e.target.value as DutyTaskStatusValue })
+                }
+                className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+              >
+                {DUTY_TASK_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-[#102B50] mb-1">Start</label>
+              <input
+                type="time"
+                required
+                value={dutyForm.startTime}
+                onChange={(e) => setDutyForm({ ...dutyForm, startTime: e.target.value })}
+                className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#102B50] mb-1">End</label>
+              <input
+                type="time"
+                required
+                value={dutyForm.endTime}
+                onChange={(e) => setDutyForm({ ...dutyForm, endTime: e.target.value })}
+                className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#102B50] mb-1">
+              Location (optional)
+            </label>
+            <div className="relative">
+              <MapPin className="h-4 w-4 text-[#7C8CA3] absolute left-3 top-3" />
+              <input
+                type="text"
+                placeholder="Driving ground or RTO location"
+                value={dutyForm.location}
+                onChange={(e) => setDutyForm({ ...dutyForm, location: e.target.value })}
+                className="veena-input w-full pl-9 pr-3 py-2.5 text-sm min-h-[42px]"
+              />
+            </div>
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <label className="text-xs font-semibold text-[#102B50]">
+                Students ({dutyForm.studentIds.length} selected)
+              </label>
+              <div className="flex items-center gap-1.5">
+                {dutyForm.instructorId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const assignedIds = students
+                        .filter((s) => s.assignedInstructorId === dutyForm.instructorId)
+                        .map((s) => s.id);
+                      setDutyForm((prev) => ({
+                        ...prev,
+                        studentIds: Array.from(new Set([...prev.studentIds, ...assignedIds])),
+                      }));
+                    }}
+                    className="px-2 py-1 rounded-lg bg-[#E6F0FD] text-[#102B50] text-[10px] font-semibold"
+                  >
+                    Select Assigned
+                  </button>
+                )}
+                {dutyForm.studentIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDutyForm((prev) => ({ ...prev, studentIds: [] }))}
+                    className="px-2 py-1 rounded-lg bg-white border border-[#102B50]/10 text-[#4E607A] text-[10px] font-semibold"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="max-h-36 overflow-y-auto space-y-1.5 p-2 rounded-2xl bg-[#F0F5FC] border border-white">
+              {students.map((s) => {
+                const checked = dutyForm.studentIds.includes(s.id);
+                return (
+                  <label
+                    key={s.id}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-white/80 text-xs text-[#102B50]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        setDutyForm((prev) => ({
+                          ...prev,
+                          studentIds: e.target.checked
+                            ? [...prev.studentIds, s.id]
+                            : prev.studentIds.filter((id) => id !== s.id),
+                        }));
+                      }}
+                      className="accent-[#1E5BB8]"
+                    />
+                    <span className="truncate">
+                      {s.user.fullName} ({s.studentCode})
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#102B50] mb-1">
+              Additional Instructions
+            </label>
+            <textarea
+              rows={2}
+              value={dutyForm.notes}
+              onChange={(e) => setDutyForm({ ...dutyForm, notes: e.target.value })}
+              placeholder="Optional instructions..."
+              className="veena-input w-full px-3 py-2 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={busyId === (editingDutyId ?? "create-duty")}
+            className="w-full min-h-[44px] veena-btn-primary text-xs font-semibold"
+          >
+            {editingDutyId ? "Save Duty Changes" : "Assign Duty"}
           </button>
         </form>
       </MobileBottomSheet>

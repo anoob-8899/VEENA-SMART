@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Edit3, FileBadge2, Lock, ShieldCheck, User } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ChangePasswordCard } from "@/components/ui/ChangePasswordCard";
@@ -12,10 +12,16 @@ import {
   MobilePhotoManager,
   MobilePillTabs,
 } from "@/components/mobile/MobilePrimitives";
+import { StudentProfileModal } from "@/components/mobile/StudentProfileModal";
 import { toDateInputValue } from "@/lib/portal/format";
+import {
+  buildStudentProfileCardData,
+  type StudentProfileCardData,
+} from "@/lib/portal/student-profile-card";
 
 interface ProfileData {
   student: {
+    id: string;
     studentCode: string;
     status: string;
     address?: string | null;
@@ -25,12 +31,28 @@ interface ProfileData {
     learnerLicenceExpiry?: string | null;
     drivingLicenceNumber?: string | null;
     drivingLicenceExpiry?: string | null;
+    twoWheelerTestDate?: string | null;
+    fourWheelerTestDate?: string | null;
     registrationDate: string;
     approvedAt?: string | null;
     rejectedReason?: string | null;
     user: { fullName: string; email: string; phone: string; avatarUrl?: string | null };
-    course?: { name: string; code: string; feeAmount: number } | null;
+    course?: {
+      name: string;
+      code: string;
+      feeAmount: number;
+      vehicleCategory?: string | null;
+      hPracticeSessions?: number;
+      roadPracticeSessions?: number;
+    } | null;
     assignedInstructor?: { user: { fullName: string; phone: string } } | null;
+    bookings?: Array<{
+      sessionType: string;
+      scheduledDate: string;
+      status: string;
+      dailyStatus?: string | null;
+    }>;
+    profileCard?: StudentProfileCardData;
   };
 }
 
@@ -43,6 +65,7 @@ export function MobileStudentProfile() {
   const [error, setError] = useState<string | null>(null);
 
   const [editSection, setEditSection] = useState<"personal" | "licence" | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [emergencyContact, setEmergencyContact] = useState("");
@@ -143,6 +166,29 @@ export function MobileStudentProfile() {
     }
   }
 
+  const profileCardData = useMemo<StudentProfileCardData | null>(() => {
+    if (!data?.student) return null;
+    const s = data.student;
+    if (s.profileCard) {
+      return {
+        ...s.profileCard,
+        fullName: s.user.fullName,
+        avatarUrl: s.user.avatarUrl ?? null,
+        location: s.address?.trim() || s.profileCard.location,
+      };
+    }
+    return buildStudentProfileCardData({
+      id: s.id,
+      fullName: s.user.fullName,
+      avatarUrl: s.user.avatarUrl,
+      address: s.address,
+      course: s.course,
+      bookings: s.bookings,
+      twoWheelerTestDate: s.twoWheelerTestDate,
+      fourWheelerTestDate: s.fourWheelerTestDate,
+    });
+  }, [data]);
+
   if (loading) return <LoadingState label="Loading your profile..." />;
   if (error || !data) return <ErrorState message={error ?? "Error"} onRetry={load} />;
 
@@ -161,6 +207,7 @@ export function MobileStudentProfile() {
         role="student"
         fullName={stu.user.fullName}
         avatarUrl={stu.user.avatarUrl}
+        onProfileTap={() => setProfileModalOpen(true)}
         onChanged={(nextAvatarUrl) => {
           setData((prev) =>
             prev
@@ -451,6 +498,12 @@ export function MobileStudentProfile() {
           </button>
         </form>
       </MobileBottomSheet>
+
+      <StudentProfileModal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        profile={profileCardData}
+      />
     </div>
   );
 }

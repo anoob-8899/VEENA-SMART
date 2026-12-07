@@ -7,6 +7,7 @@ import { generateShortCode } from "@/lib/codes";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
 import { dispatchNotification } from "@/lib/integrations/notifications";
+import { parseIstDate } from "@/lib/timezone";
 
 const createBookingSchema = z.object({
   studentId: z.string().optional(),
@@ -17,6 +18,7 @@ const createBookingSchema = z.object({
   scheduledDate: z.string(),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, "Time must be HH:MM"),
   endTime: z.string().regex(/^\d{2}:\d{2}$/, "Time must be HH:MM"),
+  location: z.string().max(200).nullable().optional(),
   notes: z.string().max(300).optional(),
 });
 
@@ -283,7 +285,7 @@ export async function POST(req: Request) {
       const ps = await prisma.practiceSession.findUnique({
         where: { id: parsed.data.practiceSessionId },
       });
-      if (!ps) {
+      if (!ps || ps.isOperationalDuty || ps.status === "CANCELLED") {
         return NextResponse.json({ error: "Selected practice session was not found." }, { status: 404 });
       }
       targetInstructorId = targetInstructorId ?? ps.instructorId;
@@ -319,11 +321,10 @@ export async function POST(req: Request) {
       }
     }
 
-    const dateObj = new Date(parsed.data.scheduledDate);
-    if (Number.isNaN(dateObj.getTime())) {
+    const dateObj = parseIstDate(parsed.data.scheduledDate);
+    if (!dateObj) {
       return NextResponse.json({ error: "Invalid scheduledDate" }, { status: 400 });
     }
-    dateObj.setHours(0, 0, 0, 0);
 
     const bookingCode = generateShortCode(`BK-${new Date().getFullYear()}`);
 
@@ -340,6 +341,7 @@ export async function POST(req: Request) {
           dateObj,
           startTime: parsed.data.startTime,
           endTime: parsed.data.endTime,
+          location: parsed.data.location?.trim() || null,
           notes: parsed.data.notes ?? null,
           bookingCode,
         });
@@ -407,6 +409,7 @@ async function runBookingTx(params: {
   dateObj: Date;
   startTime: string;
   endTime: string;
+  location: string | null;
   notes: string | null;
   bookingCode: string;
 }) {
@@ -550,6 +553,7 @@ async function runBookingTx(params: {
           status,
           dailyStatus: status === "WAITING" ? "WAITING" : "SCHEDULED",
           queuePosition,
+          location: params.location,
           notes: params.notes,
           ...(status === "WAITING" && queuePosition !== null
             ? {
