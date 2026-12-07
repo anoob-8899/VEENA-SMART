@@ -31,6 +31,7 @@ const STATUS_MAP: Record<string, { bg: string; text: string; dot: string; label?
 
   REJECTED: { bg: "bg-red-50/85 border-red-200/80", text: "text-[#B83B37]", dot: "bg-[#C84B47]" },
   CANCELLED: { bg: "bg-red-50/85 border-red-200/80", text: "text-[#B83B37]", dot: "bg-[#C84B47]" },
+  EXPIRED: { bg: "bg-red-50/85 border-red-200/80", text: "text-[#B83B37]", dot: "bg-[#C84B47]", label: "Expired" },
   ABSENT: { bg: "bg-red-50/85 border-red-200/80", text: "text-[#B83B37]", dot: "bg-[#C84B47]" },
   REFUNDED: { bg: "bg-red-50/85 border-red-200/80", text: "text-[#B83B37]", dot: "bg-[#C84B47]" },
   TRACKER_OFFLINE: { bg: "bg-red-50/85 border-red-200/80", text: "text-[#B83B37]", dot: "bg-[#C84B47]", label: "Tracker Offline" },

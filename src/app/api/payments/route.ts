@@ -199,38 +199,58 @@ const verifyPaymentSchema = z.object({
 export async function PATCH(req: Request) {
   try {
     const session = await requireRole(["ADMIN"]);
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
     const parsed = verifyPaymentSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid payment update payload." }, { status: 400 });
     }
 
-    const existing = await prisma.paymentRecord.findUnique({
-      where: { id: parsed.data.paymentId },
-      include: { booking: { select: { id: true, status: true, bookingCode: true } } },
-    });
-    if (!existing) {
-      return NextResponse.json({ error: "Payment record not found." }, { status: 404 });
-    }
-
-    const updated = await prisma.paymentRecord.update({
-      where: { id: existing.id },
-      data: {
-        status: parsed.data.status,
-        recordedById: existing.recordedById ?? session.userId,
-      },
-    });
-
-    if (
-      parsed.data.confirmBooking !== false &&
-      parsed.data.status === "PAID" &&
-      existing.booking &&
-      existing.booking.status === "PENDING"
-    ) {
-      await prisma.booking.update({
-        where: { id: existing.booking.id },
-        data: { status: "CONFIRMED" },
+    const txResult = await prisma.$transaction(async (tx) => {
+      const existing = await tx.paymentRecord.findUnique({
+        where: { id: parsed.data.paymentId },
+        include: { booking: { select: { id: true, status: true, bookingCode: true } } },
       });
+      if (!existing) {
+        return { error: "Payment record not found.", status: 404 as const };
+      }
+
+      if (
+        parsed.data.confirmBooking !== false &&
+        parsed.data.status === "PAID" &&
+        existing.booking &&
+        existing.booking.status === "CANCELLED"
+      ) {
+        return {
+          error: `Booking ${existing.booking.bookingCode} is already cancelled and cannot be confirmed.`,
+          status: 409 as const,
+        };
+      }
+
+      const updated = await tx.paymentRecord.update({
+        where: { id: existing.id },
+        data: {
+          status: parsed.data.status,
+          recordedById: existing.recordedById ?? session.userId,
+        },
+      });
+
+      if (
+        parsed.data.confirmBooking !== false &&
+        parsed.data.status === "PAID" &&
+        existing.booking &&
+        existing.booking.status === "PENDING"
+      ) {
+        await tx.booking.update({
+          where: { id: existing.booking.id },
+          data: { status: "CONFIRMED" },
+        });
+      }
+
+      return { updated };
+    });
+
+    if ("error" in txResult) {
+      return NextResponse.json({ error: txResult.error }, { status: txResult.status });
     }
 
     await recordAuditLog({
@@ -238,11 +258,11 @@ export async function PATCH(req: Request) {
       actorRole: session.role,
       action: "PAYMENT_STATUS_VERIFIED",
       entityType: "PaymentRecord",
-      entityId: updated.id,
-      details: { receiptNumber: updated.receiptNumber, status: updated.status },
+      entityId: txResult.updated.id,
+      details: { receiptNumber: txResult.updated.receiptNumber, status: txResult.updated.status },
     });
 
-    return NextResponse.json({ payment: updated });
+    return NextResponse.json({ payment: txResult.updated });
   } catch (err) {
     return handleApiError(err);
   }

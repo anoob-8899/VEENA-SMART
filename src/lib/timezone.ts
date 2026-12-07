@@ -30,12 +30,66 @@ const IST_TIMESTAMP_TIME_FORMATTER = new Intl.DateTimeFormat("en-IN", {
 });
 
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MONTH_KEY_RE = /^(\d{4})-(\d{2})$/;
+const TIME_HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export function isValidCalendarDateKey(dateKey: string): boolean {
+  const match = DATE_KEY_RE.exec(dateKey.trim());
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return false;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return day >= 1 && day <= daysInMonth;
+}
+
+export function isValidMonthKey(monthKey: string): boolean {
+  const match = MONTH_KEY_RE.exec(monthKey.trim());
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  return year >= 2020 && year <= 2100 && month >= 1 && month <= 12;
+}
+
+export function isValidTimeHHMM(hhmm: string): boolean {
+  return TIME_HHMM_RE.test(hhmm.trim());
+}
+
+export function timeToMinutes(hhmm: string): number {
+  const match = TIME_HHMM_RE.exec(hhmm.trim());
+  if (!match) return NaN;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function timesOverlap(s1: string, e1: string, s2: string, e2: string): boolean {
+  const start1 = timeToMinutes(s1);
+  const end1 = timeToMinutes(e1);
+  const start2 = timeToMinutes(s2);
+  const end2 = timeToMinutes(e2);
+  if (!Number.isFinite(start1) || !Number.isFinite(end1) || !Number.isFinite(start2) || !Number.isFinite(end2)) {
+    return false;
+  }
+  return start1 < end2 && start2 < end1;
+}
+
+export function getIstNowMinutes(now: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: IST_TIMEZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+  return (h % 24) * 60 + m;
+}
 
 export function getIstDateKey(value?: Date | string | null): string {
   if (!value) {
     return IST_DATE_FORMATTER.format(new Date());
   }
-  if (typeof value === "string" && DATE_KEY_RE.test(value.trim())) {
+  if (typeof value === "string" && isValidCalendarDateKey(value)) {
     return value.trim();
   }
   const d = value instanceof Date ? value : new Date(value);
@@ -45,9 +99,17 @@ export function getIstDateKey(value?: Date | string | null): string {
   return IST_DATE_FORMATTER.format(d);
 }
 
+export function addIstCalendarDays(dateKey: string, days: number): string {
+  const baseKey = isValidCalendarDateKey(dateKey) ? dateKey.trim() : getIstDateKey();
+  const [y, m, d] = baseKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
 export function parseIstDate(dateKey: string): Date | null {
   const trimmed = dateKey.trim();
   if (DATE_KEY_RE.test(trimmed)) {
+    if (!isValidCalendarDateKey(trimmed)) return null;
     const d = new Date(`${trimmed}T00:00:00.000+05:30`);
     return Number.isNaN(d.getTime()) ? null : d;
   }

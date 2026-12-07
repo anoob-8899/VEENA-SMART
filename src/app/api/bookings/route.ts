@@ -7,7 +7,8 @@ import { generateShortCode } from "@/lib/codes";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
 import { dispatchNotification } from "@/lib/integrations/notifications";
-import { parseIstDate } from "@/lib/timezone";
+import { acquireBookingSlotLocks } from "@/lib/guest-reservations";
+import { getIstDateKey, getIstDayBounds, parseIstDate } from "@/lib/timezone";
 
 const createBookingSchema = z.object({
   studentId: z.string().optional(),
@@ -74,18 +75,15 @@ export async function GET(req: Request) {
 
     let dateFilter: Record<string, Date> | undefined;
     if (dateParam) {
-      const dStart = new Date(dateParam);
-      if (!Number.isNaN(dStart.getTime())) {
-        dStart.setHours(0, 0, 0, 0);
-        const dEnd = new Date(dStart);
-        dEnd.setDate(dEnd.getDate() + 1);
-        dateFilter = { gte: dStart, lt: dEnd };
+      const parsedDate = parseIstDate(dateParam);
+      if (parsedDate) {
+        const bounds = getIstDayBounds(getIstDateKey(parsedDate));
+        dateFilter = { gte: bounds.startUtc, lt: bounds.endUtc };
       }
     }
 
-    // Live H-practice track occupancy & queue summary for upcoming dates
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // Live H-practice track occupancy & queue summary for upcoming dates (IST)
+    const { startUtc: today } = getIstDayBounds(getIstDateKey());
 
     const bookingWhere = {
       ...whereScope,
@@ -184,8 +182,7 @@ export async function GET(req: Request) {
     >();
 
     for (const hb of activeHBookings) {
-      const d = hb.scheduledDate;
-      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const dateStr = getIstDateKey(hb.scheduledDate);
       const key = `${dateStr}_${hb.startTime}`;
       const existing = slotMap.get(key) ?? {
         scheduledDate: dateStr,
@@ -415,11 +412,19 @@ async function runBookingTx(params: {
 }) {
   return prisma.$transaction(
     async (tx) => {
+      const dateKey = getIstDateKey(params.dateObj);
+      const { startUtc: dayStart, endUtc: dayEnd } = getIstDayBounds(dateKey);
+
+      await acquireBookingSlotLocks(tx, [
+        `booking-slot:${dateKey}:${params.sessionType}`,
+        ...(params.sessionType !== "H_PRACTICE" ? [`booking-day-instructors:${dateKey}`] : []),
+      ]);
+
       // 1. Prevent duplicate or overlapping active booking for the same student on that date
       const studentDayBookings = await tx.booking.findMany({
         where: {
           studentId: params.targetStudentId,
-          scheduledDate: params.dateObj,
+          scheduledDate: { gte: dayStart, lt: dayEnd },
           status: { in: ["PENDING", "CONFIRMED", "WAITING"] },
         },
         select: { id: true, startTime: true, endTime: true, sessionType: true },
@@ -451,7 +456,7 @@ async function runBookingTx(params: {
       // 3. Check all active bookings on that date for overlap
       const dayBookings = await tx.booking.findMany({
         where: {
-          scheduledDate: params.dateObj,
+          scheduledDate: { gte: dayStart, lt: dayEnd },
           status: { in: ["CONFIRMED", "PENDING", "WAITING"] },
         },
         select: {
