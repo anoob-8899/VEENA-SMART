@@ -1,347 +1,408 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Download, Edit3, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Download, History, Search } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/CommonStates";
-import { MobileBottomSheet, MobilePageHeader } from "@/components/mobile/MobilePrimitives";
 import {
-  correctAttendanceRecord,
-  markAttendanceRecord,
+  MobilePageHeader,
+  MobilePillTabs,
+} from "@/components/mobile/MobilePrimitives";
+import { MiniProfileCardSkeleton } from "@/components/profile/MiniProfileCard";
+import { AttendanceCardSkeleton } from "@/components/attendance/AttendanceCardSkeleton";
+import { AttendanceStudentDirectory } from "@/components/attendance/AttendanceStudentDirectory";
+import { DigitalAttendanceCard } from "@/components/attendance/DigitalAttendanceCard";
+import {
+  fetchAttendanceDirectory,
+  fetchStudentAttendanceCard,
+  formatAttendanceVehicleLabel,
+  type AttendanceCardDirectoryItem,
+  type AttendanceCardPayload,
   type AttendanceStatusValue,
 } from "@/lib/portal/attendance";
+import { formatIstShortDate, getIstDateKey } from "@/lib/timezone";
 
-interface AttendanceRow {
+interface FlatAttendanceRow {
   id: string;
+  classNumber: number | null;
+  vehicleCategory: string | null;
   date: string;
   status: AttendanceStatusValue;
-  acknowledgement?: string | null;
   correctionNote?: string | null;
-  student: { user: { fullName: string } };
+  student: {
+    id: string;
+    studentCode: string;
+    user: { fullName: string };
+  };
   instructor: { user: { fullName: string } };
-  booking?: { bookingCode: string; sessionType: string } | null;
 }
 
 export function MobileAdminAttendance() {
-  const [records, setRecords] = useState<AttendanceRow[]>([]);
-  const [students, setStudents] = useState<
-    Array<{ id: string; user: { fullName: string }; assignedInstructor?: { id: string } | null }>
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const selectedStudentId = searchParams.get("studentId");
+
+  const [tab, setTab] = useState<"cards" | "register">("cards");
+  const [students, setStudents] = useState<AttendanceCardDirectoryItem[]>([]);
+  const [instructors, setInstructors] = useState<
+    Array<{ id: string; instructorCode: string; fullName: string }>
   >([]);
-  const [instructors, setInstructors] = useState<Array<{ id: string; user: { fullName: string } }>>(
-    []
+  const [search, setSearch] = useState("");
+  const [instructorFilter, setInstructorFilter] = useState("");
+  const [completionFilter, setCompletionFilter] = useState("ALL");
+  const [loadingDirectory, setLoadingDirectory] = useState(true);
+  const [directoryError, setDirectoryError] = useState<string | null>(null);
+
+  const [activeCard, setActiveCard] = useState<AttendanceCardPayload | null>(
+    null
   );
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [cardError, setCardError] = useState<string | null>(null);
+  const [cardRetryKey, setCardRetryKey] = useState(0);
 
-  const [markOpen, setMarkOpen] = useState(false);
-  const [markForm, setMarkForm] = useState({
-    studentId: "",
-    instructorId: "",
-    date: new Date().toISOString().slice(0, 10),
-    status: "PRESENT" as AttendanceStatusValue,
-    acknowledgement: "",
-  });
+  const [records, setRecords] = useState<FlatAttendanceRow[]>([]);
+  const [loadingRegister, setLoadingRegister] = useState(false);
+  const [registerError, setRegisterError] = useState<string | null>(null);
 
-  const [correctTarget, setCorrectTarget] = useState<AttendanceRow | null>(null);
-  const [correctForm, setCorrectForm] = useState({
-    status: "PRESENT" as AttendanceStatusValue,
-    acknowledgement: "",
-    correctionNote: "",
-  });
-
-  const fetchAll = useCallback(async () => {
-    const [aRes, sRes, iRes] = await Promise.all([
-      fetch("/api/attendance"),
-      fetch("/api/admin/students"),
-      fetch("/api/admin/instructors"),
-    ]);
-    if (!aRes.ok) throw new Error("Failed to load attendance.");
-    const recs = ((await aRes.json()) as { records: AttendanceRow[] }).records;
-    const stuList = sRes.ok
-      ? ((await sRes.json()) as {
-          students: Array<{
-            id: string;
-            user: { fullName: string };
-            assignedInstructor?: { id: string } | null;
-          }>;
-        }).students
-      : [];
-    const instList = iRes.ok
-      ? ((await iRes.json()) as {
-          instructors: Array<{ id: string; user: { fullName: string } }>;
-        }).instructors
-      : [];
-    return { recs, stuList, instList };
+  const loadDirectory = useCallback(async () => {
+    setLoadingDirectory(true);
+    setDirectoryError(null);
+    try {
+      const res = await fetchAttendanceDirectory();
+      setStudents(res.students);
+      if (res.instructors) setInstructors(res.instructors);
+    } catch (err) {
+      setDirectoryError(
+        err instanceof Error ? err.message : "Failed to load student cards."
+      );
+    } finally {
+      setLoadingDirectory(false);
+    }
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadRegister = useCallback(async () => {
+    setLoadingRegister(true);
+    setRegisterError(null);
     try {
-      const { recs, stuList, instList } = await fetchAll();
-      setRecords(recs);
-      setStudents(stuList);
-      setInstructors(instList);
+      const res = await fetch("/api/attendance", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load attendance register.");
+      const json = (await res.json()) as { records: FlatAttendanceRow[] };
+      setRecords(json.records ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error");
+      setRegisterError(
+        err instanceof Error ? err.message : "Failed to load register."
+      );
     } finally {
-      setLoading(false);
+      setLoadingRegister(false);
     }
-  }, [fetchAll]);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    fetchAll()
-      .then(({ recs, stuList, instList }) => {
+    fetchAttendanceDirectory()
+      .then((res) => {
         if (!active) return;
-        setRecords(recs);
-        setStudents(stuList);
-        setInstructors(instList);
+        setStudents(res.students);
+        if (res.instructors) setInstructors(res.instructors);
+        setDirectoryError(null);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Error");
+        if (active) {
+          setDirectoryError(
+            err instanceof Error ? err.message : "Failed to load student cards."
+          );
+        }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadingDirectory(false);
       });
     return () => {
       active = false;
     };
-  }, [fetchAll]);
+  }, []);
 
-  async function handleMark(e: React.FormEvent) {
-    e.preventDefault();
-    setActionError(null);
-    setActionSuccess(null);
-    try {
-      await markAttendanceRecord(markForm);
-      setMarkOpen(false);
-      setActionSuccess("Attendance recorded.");
-      await load();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Failed to mark attendance.");
+  useEffect(() => {
+    if (!selectedStudentId) return;
+    let active = true;
+    fetchStudentAttendanceCard(selectedStudentId)
+      .then((card) => {
+        if (active) {
+          setActiveCard(card);
+          setCardError(null);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setCardError(
+            err instanceof Error ? err.message : "Unable to load attendance card."
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedStudentId, cardRetryKey]);
+
+  function handleTabChange(next: "cards" | "register") {
+    setTab(next);
+    if (next === "register" && records.length === 0) {
+      loadRegister();
     }
   }
 
-  async function handleCorrect(e: React.FormEvent) {
-    e.preventDefault();
-    if (!correctTarget) return;
-    setActionError(null);
-    setActionSuccess(null);
-    try {
-      await correctAttendanceRecord({
-        id: correctTarget.id,
-        status: correctForm.status,
-        correctionNote: correctForm.correctionNote,
-        acknowledgement: correctForm.acknowledgement || null,
-      });
-      setCorrectTarget(null);
-      setActionSuccess("Attendance corrected.");
-      await load();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Failed to correct attendance.");
+  function openStudentCard(studentId: string) {
+    setCardError(null);
+    router.replace(
+      `/admin/attendance?studentId=${encodeURIComponent(studentId)}`,
+      { scroll: false }
+    );
+  }
+
+  function closeStudentCard() {
+    setActiveCard(null);
+    setCardError(null);
+    router.replace("/admin/attendance", { scroll: false });
+  }
+
+  function handleCardUpdated(nextCard: AttendanceCardPayload) {
+    setActiveCard(nextCard);
+    setStudents((prev) =>
+      prev.map((item) =>
+        item.id === nextCard.student.id
+          ? {
+              ...item,
+              profileCard: nextCard.student.profileCard,
+              categoryBreakdown: nextCard.summary.categoryBreakdown,
+              attendanceCompletedAt: nextCard.summary.attendanceCompletedAt,
+              additionalClasses: nextCard.summary.additionalClasses,
+            }
+          : item
+      )
+    );
+    if (records.length > 0) {
+      loadRegister();
     }
+  }
+
+  const filteredStudents = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return students.filter((s) => {
+      if (
+        q &&
+        !s.user.fullName.toLowerCase().includes(q) &&
+        !s.studentCode.toLowerCase().includes(q) &&
+        !(s.user.phone ?? "").toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      if (instructorFilter && s.assignedInstructor?.id !== instructorFilter) {
+        return false;
+      }
+      if (completionFilter === "ZERO" && s.profileCard.completedClasses !== 0) {
+        return false;
+      }
+      if (
+        completionFilter === "IN_PROGRESS" &&
+        !(
+          s.profileCard.completedClasses > 0 &&
+          s.profileCard.remainingClasses > 0
+        )
+      ) {
+        return false;
+      }
+      if (
+        completionFilter === "COMPLETED" &&
+        !(
+          s.profileCard.totalAllocatedClasses > 0 &&
+          s.profileCard.remainingClasses === 0
+        )
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [students, search, instructorFilter, completionFilter]);
+
+  if (selectedStudentId) {
+    const isCardLoading =
+      !cardError && (!activeCard || activeCard.student.id !== selectedStudentId);
+
+    return (
+      <div className="space-y-4" data-testid="mobile-admin-attendance-card">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={closeStudentCard}
+            data-testid="mobile-admin-back-to-directory"
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 veena-btn-secondary text-xs font-semibold text-[#102B50]"
+          >
+            <ArrowLeft className="h-4 w-4 text-[#1E5BB8]" />
+            All Student Cards
+          </button>
+          {activeCard && activeCard.student.id === selectedStudentId && (
+            <span className="text-[11px] font-semibold text-[#4E607A]">
+              {activeCard.student.studentCode}
+            </span>
+          )}
+        </div>
+
+        {isCardLoading ? (
+          <AttendanceCardSkeleton />
+        ) : cardError || !activeCard ? (
+          <ErrorState
+            message={cardError ?? "Unable to load student attendance card."}
+            onRetry={() => {
+              setCardError(null);
+              setCardRetryKey((k) => k + 1);
+            }}
+          />
+        ) : (
+          <DigitalAttendanceCard
+            card={activeCard}
+            onCardUpdated={handleCardUpdated}
+          />
+        )}
+      </div>
+    );
   }
 
   return (
     <div className="space-y-4" data-testid="mobile-admin-attendance">
       <MobilePageHeader
-        title="Attendance Register"
-        subtitle="Mark or correct attendance with audit history."
+        title="Attendance Cards"
+        subtitle="Inspect cards, correct entries, and manage extra class allocations."
         action={
-          <div className="flex items-center gap-2 w-full">
-            <button
-              type="button"
-              onClick={() => {
-                setActionError(null);
-                setMarkOpen(true);
-              }}
-              className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 veena-btn-primary text-xs font-semibold"
-            >
-              <Plus className="h-4 w-4" />
-              Mark Entry
-            </button>
-            <a
-              href="/api/admin/reports/export?type=attendance"
-              className="min-h-[40px] px-3.5 veena-btn-secondary inline-flex items-center gap-1.5 text-xs font-semibold"
-            >
-              <Download className="h-3.5 w-3.5 text-[#1E5BB8]" />
-              CSV
-            </a>
-          </div>
+          <a
+            href="/api/admin/reports/export?type=attendance"
+            className="w-full min-h-[40px] px-3.5 veena-btn-secondary inline-flex items-center justify-center gap-1.5 text-xs font-semibold"
+          >
+            <Download className="h-3.5 w-3.5 text-[#1E5BB8]" />
+            Export Attendance CSV
+          </a>
         }
       />
 
-      {actionError && (
-        <div className="rounded-2xl bg-red-50/90 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-[#B83B37]">
-          {actionError}
-        </div>
-      )}
-      {actionSuccess && (
-        <div className="rounded-2xl bg-[#E6F0FD]/85 border border-[#1E5BB8]/25 px-3.5 py-2.5 text-xs font-semibold text-[#102B50]">
-          {actionSuccess}
-        </div>
-      )}
+      <MobilePillTabs
+        value={tab}
+        onChange={handleTabChange}
+        items={[
+          { key: "cards", label: "Student Cards", count: students.length },
+          {
+            key: "register",
+            label: "Register",
+            count: records.length || undefined,
+          },
+        ]}
+      />
 
-      {loading ? (
-        <LoadingState label="Loading attendance..." />
-      ) : error ? (
-        <ErrorState message={error} onRetry={load} />
+      {tab === "cards" ? (
+        <div className="space-y-3">
+          <div className="veena-card p-3 space-y-2.5">
+            <div className="relative">
+              <Search className="h-4 w-4 text-[#7C8CA3] absolute left-3 top-2.5" />
+              <input
+                type="search"
+                placeholder="Search student name or ID..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                data-testid="mobile-admin-attendance-search"
+                className="w-full pl-9 pr-3 py-2 veena-input text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={instructorFilter}
+                onChange={(e) => setInstructorFilter(e.target.value)}
+                className="px-2.5 py-2 veena-input text-[11px] font-semibold"
+              >
+                <option value="">All Instructors</option>
+                {instructors.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.fullName}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={completionFilter}
+                onChange={(e) => setCompletionFilter(e.target.value)}
+                className="px-2.5 py-2 veena-input text-[11px] font-semibold"
+              >
+                <option value="ALL">All Progress</option>
+                <option value="ZERO">0 Classes</option>
+                <option value="IN_PROGRESS">In Progress</option>
+                <option value="COMPLETED">Completed</option>
+              </select>
+            </div>
+          </div>
+
+          {loadingDirectory ? (
+            <MiniProfileCardSkeleton count={3} />
+          ) : directoryError ? (
+            <ErrorState message={directoryError} onRetry={loadDirectory} />
+          ) : filteredStudents.length === 0 ? (
+            <EmptyState
+              title="No Matching Students"
+              description="Adjust your search or filters."
+            />
+          ) : (
+            <AttendanceStudentDirectory
+              students={filteredStudents}
+              onSelectStudent={openStudentCard}
+              showInstructorBadge
+            />
+          )}
+        </div>
+      ) : loadingRegister ? (
+        <LoadingState label="Loading register..." />
+      ) : registerError ? (
+        <ErrorState message={registerError} onRetry={loadRegister} />
       ) : records.length === 0 ? (
-        <EmptyState title="No Attendance Records" description="Records appear here once marked." />
+        <EmptyState
+          title="No Attendance Records"
+          description="Records appear here once marked."
+        />
       ) : (
         <div className="space-y-2.5">
           {records.map((r) => (
             <div key={r.id} className="veena-card p-3.5 space-y-2 text-xs">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-[#102B50]">{r.student.user.fullName}</p>
+                  <p className="font-semibold text-[#102B50]">
+                    {r.student.user.fullName}{" "}
+                    <span className="text-[#1E5BB8]">
+                      {r.classNumber !== null
+                        ? `• #${String(r.classNumber).padStart(2, "0")}`
+                        : ""}
+                    </span>
+                  </p>
                   <p className="text-[11px] text-[#4E607A]">
-                    {new Date(r.date).toLocaleDateString()} • Instr: {r.instructor.user.fullName}
+                    {formatIstShortDate(getIstDateKey(r.date))} •{" "}
+                    {formatAttendanceVehicleLabel(r.vehicleCategory)} •{" "}
+                    {r.instructor.user.fullName}
                   </p>
                 </div>
                 <StatusBadge status={r.status} />
               </div>
+
               {r.correctionNote && (
-                <p className="text-[11px] text-[#4E607A] bg-[#F0F5FC] rounded-xl px-2.5 py-1">
-                  Note: {r.correctionNote}
+                <p className="text-[11px] text-[#4E607A] bg-[#F0F5FC] rounded-xl px-2.5 py-1 inline-flex items-center gap-1">
+                  <History className="h-3 w-3 text-[#1E5BB8] shrink-0" />
+                  {r.correctionNote}
                 </p>
               )}
+
               <button
                 type="button"
-                onClick={() => {
-                  setActionError(null);
-                  setCorrectTarget(r);
-                  setCorrectForm({
-                    status: r.status,
-                    acknowledgement: r.acknowledgement ?? "",
-                    correctionNote: r.correctionNote ?? "",
-                  });
-                }}
-                className="w-full min-h-[36px] veena-btn-secondary text-xs font-semibold inline-flex items-center justify-center gap-1.5 text-[#1E5BB8]"
+                onClick={() => openStudentCard(r.student.id)}
+                className="w-full min-h-[36px] veena-btn-secondary text-xs font-semibold text-[#1E5BB8]"
               >
-                <Edit3 className="h-3.5 w-3.5" />
-                Correct Attendance
+                Open Student Card
               </button>
             </div>
           ))}
         </div>
       )}
-
-      <MobileBottomSheet open={markOpen} onClose={() => setMarkOpen(false)} title="Mark Attendance">
-        <form onSubmit={handleMark} className="space-y-3">
-          <select
-            required
-            value={markForm.studentId}
-            onChange={(e) => {
-              const stu = students.find((s) => s.id === e.target.value);
-              setMarkForm({
-                ...markForm,
-                studentId: e.target.value,
-                instructorId: stu?.assignedInstructor?.id ?? markForm.instructorId,
-              });
-            }}
-            className="w-full px-3 py-2.5 veena-input text-sm"
-          >
-            <option value="">Select Student...</option>
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.user.fullName}
-              </option>
-            ))}
-          </select>
-          <select
-            required
-            value={markForm.instructorId}
-            onChange={(e) => setMarkForm({ ...markForm, instructorId: e.target.value })}
-            className="w-full px-3 py-2.5 veena-input text-sm"
-          >
-            <option value="">Select Instructor...</option>
-            {instructors.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.user.fullName}
-              </option>
-            ))}
-          </select>
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="date"
-              required
-              value={markForm.date}
-              onChange={(e) => setMarkForm({ ...markForm, date: e.target.value })}
-              className="w-full px-3 py-2.5 veena-input text-sm"
-            />
-            <select
-              value={markForm.status}
-              onChange={(e) =>
-                setMarkForm({ ...markForm, status: e.target.value as AttendanceStatusValue })
-              }
-              className="w-full px-3 py-2.5 veena-input text-sm"
-            >
-              <option value="PRESENT">Present</option>
-              <option value="LATE">Late</option>
-              <option value="ABSENT">Absent</option>
-            </select>
-          </div>
-          <input
-            placeholder="Acknowledgement (optional)"
-            value={markForm.acknowledgement}
-            onChange={(e) => setMarkForm({ ...markForm, acknowledgement: e.target.value })}
-            className="w-full px-3 py-2.5 veena-input text-sm"
-          />
-          <button type="submit" className="w-full min-h-[44px] veena-btn-primary text-xs font-semibold">
-            Save Attendance
-          </button>
-        </form>
-      </MobileBottomSheet>
-
-      <MobileBottomSheet
-        open={correctTarget !== null}
-        onClose={() => setCorrectTarget(null)}
-        title="Correct Attendance Record"
-        subtitle={correctTarget?.student.user.fullName}
-      >
-        <form onSubmit={handleCorrect} className="space-y-3">
-          <select
-            value={correctForm.status}
-            onChange={(e) =>
-              setCorrectForm({
-                ...correctForm,
-                status: e.target.value as AttendanceStatusValue,
-              })
-            }
-            className="w-full px-3 py-2.5 veena-input text-sm"
-          >
-            <option value="PRESENT">Present</option>
-            <option value="LATE">Late</option>
-            <option value="ABSENT">Absent</option>
-          </select>
-          <input
-            placeholder="Acknowledgement"
-            value={correctForm.acknowledgement}
-            onChange={(e) =>
-              setCorrectForm({ ...correctForm, acknowledgement: e.target.value })
-            }
-            className="w-full px-3 py-2.5 veena-input text-sm"
-          />
-          <textarea
-            required
-            minLength={2}
-            rows={3}
-            placeholder="Correction note (required)..."
-            value={correctForm.correctionNote}
-            onChange={(e) =>
-              setCorrectForm({ ...correctForm, correctionNote: e.target.value })
-            }
-            className="w-full px-3 py-2.5 veena-input text-sm"
-          />
-          <button type="submit" className="w-full min-h-[44px] veena-btn-primary text-xs font-semibold">
-            Save Correction
-          </button>
-        </form>
-      </MobileBottomSheet>
     </div>
   );
 }

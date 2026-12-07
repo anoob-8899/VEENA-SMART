@@ -8,6 +8,7 @@ import {
   CalendarCheck,
   Car,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   CreditCard,
   MapPin,
@@ -175,6 +176,13 @@ export function DesktopStudentDashboard() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Link
+            href="/student/attendance"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 veena-btn-secondary text-xs font-semibold"
+          >
+            <ClipboardCheck className="h-3.5 w-3.5 text-[#1E5BB8]" />
+            Attendance Card
+          </Link>
           {isApproved && (
             <>
               <Link

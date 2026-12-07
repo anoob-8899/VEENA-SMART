@@ -8,6 +8,7 @@ import {
   Award,
   BadgePercent,
   Car,
+  ClipboardCheck,
   Copy,
   Edit3,
   KeyRound,
@@ -462,6 +463,13 @@ export function MobileAdminStudentDetail() {
           <Power className="h-3.5 w-3.5 text-[#C84B47]" />
           {student.user.isActive ? "Deactivate" : "Activate"}
         </button>
+        <Link
+          href={`/admin/attendance?studentId=${encodeURIComponent(student.id)}`}
+          className="col-span-2 min-h-[40px] veena-btn-secondary text-xs font-semibold text-[#1E5BB8] inline-flex items-center justify-center gap-1.5"
+        >
+          <ClipboardCheck className="h-3.5 w-3.5" />
+          Open Digital Attendance Card
+        </Link>
       </div>
 
       <MobilePillTabs

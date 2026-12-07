@@ -199,7 +199,6 @@ export function MobileStudentDashboard() {
   const upcoming = student.bookings.filter((b) =>
     ["CONFIRMED", "WAITING", "PENDING"].includes(b.status)
   );
-  const completed = student.bookings.filter((b) => b.status === "COMPLETED");
   const nextSession = upcoming[0];
   const todayIso = new Date().toISOString().slice(0, 10);
   const todaySession = student.bookings.find(
@@ -373,7 +372,9 @@ export function MobileStudentDashboard() {
           <div className="h-1.5 rounded-full bg-[#102B50]/10 overflow-hidden">
             <div className="h-full bg-[#1E5BB8]" style={{ width: `${avgProgress}%` }} />
           </div>
-          <p className="text-[11px] text-[#4E607A]">{completed.length} completed</p>
+          <Link href="/student/attendance" className="text-[11px] font-semibold text-[#1E5BB8] block">
+            Attendance Card →
+          </Link>
         </div>
 
         <div className="veena-card p-4 space-y-1.5">

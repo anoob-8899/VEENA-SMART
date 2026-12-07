@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Award, Phone } from "lucide-react";
+import { ArrowLeft, Award, ClipboardCheck, Phone } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import type { StudentRecordDetail } from "@/components/ui/StudentRecordView";
 import { ErrorState, LoadingState } from "@/components/ui/CommonStates";
@@ -201,14 +201,23 @@ export function MobileInstructorStudentDetail() {
           </a>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setProgressSheetOpen(true)}
-          className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 veena-btn-primary text-xs font-semibold"
-        >
-          <Award className="h-4 w-4" />
-          Record / Update Skill Progress
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setProgressSheetOpen(true)}
+            className="min-h-[42px] inline-flex items-center justify-center gap-1.5 veena-btn-primary text-xs font-semibold px-3"
+          >
+            <Award className="h-4 w-4 shrink-0" />
+            Skill Progress
+          </button>
+          <Link
+            href={`/instructor/attendance?studentId=${encodeURIComponent(student.id)}`}
+            className="min-h-[42px] inline-flex items-center justify-center gap-1.5 veena-btn-secondary text-xs font-semibold text-[#1E5BB8] px-3"
+          >
+            <ClipboardCheck className="h-4 w-4 shrink-0" />
+            Attendance Card
+          </Link>
+        </div>
       </div>
 
       {progressMsg && (

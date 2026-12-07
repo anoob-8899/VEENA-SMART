@@ -5,6 +5,8 @@ import { invalidateAllUserSessions, requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
 import { dispatchNotification } from "@/lib/integrations/notifications";
+import { getAggregatedAttendanceCounts } from "@/lib/attendance-service";
+import { buildStudentProfileCardData } from "@/lib/portal/student-profile-card";
 import { parseIstDate } from "@/lib/timezone";
 
 const updateStudentSchema = z.object({
@@ -114,8 +116,8 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
       return NextResponse.json({ error: "Student not found" }, { status: 404 });
     }
 
-    // Admin-only enrichment: approver name, notifications, audit logs, payment summary
-    const [approvedByUser, notifications, auditLogs] = await Promise.all([
+    // Admin-only enrichment: approver name, notifications, audit logs, payment summary, attendance count
+    const [approvedByUser, notifications, auditLogs, attendanceCounts] = await Promise.all([
       student.approvedById
         ? prisma.user.findUnique({
             where: { id: student.approvedById },
@@ -133,6 +135,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
         take: 30,
         include: { actor: { select: { fullName: true, role: true } } },
       }),
+      getAggregatedAttendanceCounts([id]),
     ]);
 
     const stuWithFinancials = student as typeof student & {
@@ -152,9 +155,22 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
       else paymentStatus = "PENDING";
     }
 
+    const profileCard = buildStudentProfileCardData({
+      id: student.id,
+      fullName: student.user.fullName,
+      avatarUrl: student.user.avatarUrl,
+      address: student.address,
+      course: student.course,
+      additionalClasses: student.additionalClasses,
+      completedAttendanceCount: attendanceCounts.get(id)?.completed ?? 0,
+      twoWheelerTestDate: student.twoWheelerTestDate,
+      fourWheelerTestDate: student.fourWheelerTestDate,
+    });
+
     return NextResponse.json({
       student: {
         ...student,
+        profileCard,
         approvedByUser,
         paymentSummary: {
           courseFee,

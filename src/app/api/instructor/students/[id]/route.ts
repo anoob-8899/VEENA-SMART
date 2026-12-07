@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
+import { getAggregatedAttendanceCounts } from "@/lib/attendance-service";
 import { buildStudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
@@ -36,6 +37,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
         registrationDate: true,
         approvedAt: true,
         assignedInstructorId: true,
+        additionalClasses: true,
         user: {
           select: {
             id: true,
@@ -111,15 +113,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
       );
     }
 
-    const allStudentBookings = await prisma.booking.findMany({
-      where: { studentId: student.id },
-      select: {
-        sessionType: true,
-        scheduledDate: true,
-        status: true,
-        dailyStatus: true,
-      },
-    });
+    const attendanceCounts = await getAggregatedAttendanceCounts([student.id]);
 
     const profileCard = buildStudentProfileCardData({
       id: student.id,
@@ -127,7 +121,8 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
       avatarUrl: student.user.avatarUrl,
       address: student.address,
       course: student.course,
-      bookings: allStudentBookings,
+      additionalClasses: student.additionalClasses,
+      completedAttendanceCount: attendanceCounts.get(student.id)?.completed ?? 0,
       twoWheelerTestDate: student.twoWheelerTestDate,
       fourWheelerTestDate: student.fourWheelerTestDate,
     });

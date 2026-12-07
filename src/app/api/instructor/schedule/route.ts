@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
+import { getAggregatedAttendanceCounts } from "@/lib/attendance-service";
 import {
   buildStudentProfileCardData,
   deriveVehicleCategories,
@@ -108,6 +109,7 @@ export async function GET() {
                     studentCode: true,
                     address: true,
                     assignedInstructorId: true,
+                    additionalClasses: true,
                     twoWheelerTestDate: true,
                     fourWheelerTestDate: true,
                     user: { select: { fullName: true, phone: true, avatarUrl: true } },
@@ -145,6 +147,7 @@ export async function GET() {
                 studentCode: true,
                 address: true,
                 assignedInstructorId: true,
+                additionalClasses: true,
                 twoWheelerTestDate: true,
                 fourWheelerTestDate: true,
                 user: { select: { fullName: true, phone: true, avatarUrl: true } },
@@ -185,6 +188,7 @@ export async function GET() {
             status: true,
             approvedAt: true,
             address: true,
+            additionalClasses: true,
             twoWheelerTestDate: true,
             fourWheelerTestDate: true,
             drivingTestLocation: true,
@@ -231,6 +235,7 @@ export async function GET() {
                     status: true,
                     approvedAt: true,
                     address: true,
+                    additionalClasses: true,
                     twoWheelerTestDate: true,
                     fourWheelerTestDate: true,
                     drivingTestLocation: true,
@@ -262,6 +267,16 @@ export async function GET() {
           orderBy: [{ scheduledDate: "asc" }, { startTime: "asc" }],
         }),
       ]);
+
+    const scheduleStudentIds = Array.from(
+      new Set<string>([
+        ...todayDuties.flatMap((d) => d.dutyStudents.map((ds) => ds.student.id)),
+        ...todayBookings.flatMap((b) => (b.student ? [b.student.id] : [])),
+        ...officialTestStudents.map((s) => s.id),
+        ...upcomingTestDuties.flatMap((d) => d.dutyStudents.map((ds) => ds.student.id)),
+      ])
+    );
+    const attendanceCountsMap = await getAggregatedAttendanceCounts(scheduleStudentIds);
 
     // 1. Build Today Tab chronological duties + bookings
     const dutyTodayItems: TodayDutyItem[] = todayDuties.map((d) => {
@@ -370,7 +385,10 @@ export async function GET() {
 
     for (const stu of officialTestStudents) {
       const totalAllocated =
-        (stu.course?.hPracticeSessions ?? 0) + (stu.course?.roadPracticeSessions ?? 0);
+        (stu.course?.hPracticeSessions ?? 0) +
+        (stu.course?.roadPracticeSessions ?? 0) +
+        Math.max(0, stu.additionalClasses ?? 0);
+      const completedAtt = attendanceCountsMap.get(stu.id)?.completed ?? 0;
       const prepStatus = derivePreparationStatus(
         stu.progressRecords,
         stu.bookings,
@@ -382,7 +400,8 @@ export async function GET() {
         avatarUrl: stu.user.avatarUrl,
         address: stu.address,
         course: stu.course,
-        bookings: stu.bookings,
+        additionalClasses: stu.additionalClasses,
+        completedAttendanceCount: completedAtt,
         twoWheelerTestDate: stu.twoWheelerTestDate,
         fourWheelerTestDate: stu.fourWheelerTestDate,
       });
@@ -458,14 +477,16 @@ export async function GET() {
 
         const totalAllocated =
           (ds.student.course?.hPracticeSessions ?? 0) +
-          (ds.student.course?.roadPracticeSessions ?? 0);
+          (ds.student.course?.roadPracticeSessions ?? 0) +
+          Math.max(0, ds.student.additionalClasses ?? 0);
         const profileCard = buildStudentProfileCardData({
           id: ds.student.id,
           fullName: ds.student.user.fullName,
           avatarUrl: ds.student.user.avatarUrl,
           address: ds.student.address,
           course: ds.student.course,
-          bookings: ds.student.bookings,
+          additionalClasses: ds.student.additionalClasses,
+          completedAttendanceCount: attendanceCountsMap.get(ds.student.id)?.completed ?? 0,
           twoWheelerTestDate: ds.student.twoWheelerTestDate,
           fourWheelerTestDate: ds.student.fourWheelerTestDate,
         });
@@ -562,7 +583,8 @@ export async function GET() {
               avatarUrl: ds.student.user.avatarUrl,
               address: ds.student.address,
               course: ds.student.course,
-              bookings: ds.student.bookings,
+              additionalClasses: ds.student.additionalClasses,
+              completedAttendanceCount: attendanceCountsMap.get(ds.student.id)?.completed ?? 0,
               twoWheelerTestDate: ds.student.twoWheelerTestDate,
               fourWheelerTestDate: ds.student.fourWheelerTestDate,
             }),
@@ -604,7 +626,8 @@ export async function GET() {
             avatarUrl: b.student.user.avatarUrl,
             address: b.student.address,
             course: b.student.course,
-            bookings: b.student.bookings,
+            additionalClasses: b.student.additionalClasses,
+            completedAttendanceCount: attendanceCountsMap.get(b.student.id)?.completed ?? 0,
             twoWheelerTestDate: b.student.twoWheelerTestDate,
             fourWheelerTestDate: b.student.fourWheelerTestDate,
           }),

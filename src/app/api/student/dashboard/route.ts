@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
+import { getAggregatedAttendanceCounts } from "@/lib/attendance-service";
 import { buildStudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 export async function GET(req: Request) {
@@ -31,6 +32,7 @@ export async function GET(req: Request) {
       studentReviews,
       categories,
       activeVouchers,
+      attendanceCounts,
     ] = await Promise.all([
       prisma.studentProfile.findUnique({
         where: { id: studentId },
@@ -202,6 +204,7 @@ export async function GET(req: Request) {
               validUntil: true,
             },
           }),
+      getAggregatedAttendanceCounts([studentId]),
     ]);
 
     if (!studentCore) {
@@ -254,7 +257,8 @@ export async function GET(req: Request) {
       avatarUrl: studentCore.user.avatarUrl,
       address: studentCore.address,
       course: studentCore.course,
-      bookings: bookingRows,
+      additionalClasses: studentCore.additionalClasses,
+      completedAttendanceCount: attendanceCounts.get(studentId)?.completed ?? 0,
       twoWheelerTestDate: studentCore.twoWheelerTestDate,
       fourWheelerTestDate: studentCore.fourWheelerTestDate,
     });

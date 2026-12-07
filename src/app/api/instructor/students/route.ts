@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
+import { getAggregatedAttendanceCounts } from "@/lib/attendance-service";
 import { buildStudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 export async function GET(req: Request) {
@@ -43,6 +44,7 @@ export async function GET(req: Request) {
         twoWheelerTestDate: true,
         fourWheelerTestDate: true,
         drivingTestLocation: true,
+        additionalClasses: true,
         user: {
           select: {
             id: true,
@@ -75,19 +77,25 @@ export async function GET(req: Request) {
       orderBy: { registrationDate: "desc" },
     });
 
-    const enrichedStudents = students.map(({ bookings, ...stu }) => ({
-      ...stu,
-      profileCard: buildStudentProfileCardData({
-        id: stu.id,
-        fullName: stu.user.fullName,
-        avatarUrl: stu.user.avatarUrl,
-        address: stu.address,
-        course: stu.course,
-        bookings,
-        twoWheelerTestDate: stu.twoWheelerTestDate,
-        fourWheelerTestDate: stu.fourWheelerTestDate,
-      }),
-    }));
+    const attendanceCounts = await getAggregatedAttendanceCounts(students.map((s) => s.id));
+
+    const enrichedStudents = students.map(({ bookings, ...stu }) => {
+      void bookings;
+      return {
+        ...stu,
+        profileCard: buildStudentProfileCardData({
+          id: stu.id,
+          fullName: stu.user.fullName,
+          avatarUrl: stu.user.avatarUrl,
+          address: stu.address,
+          course: stu.course,
+          additionalClasses: stu.additionalClasses,
+          completedAttendanceCount: attendanceCounts.get(stu.id)?.completed ?? 0,
+          twoWheelerTestDate: stu.twoWheelerTestDate,
+          fourWheelerTestDate: stu.fourWheelerTestDate,
+        }),
+      };
+    });
 
     return NextResponse.json({ students: enrichedStudents });
   } catch (err) {

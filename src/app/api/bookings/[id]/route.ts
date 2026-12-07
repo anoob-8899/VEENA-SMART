@@ -7,6 +7,7 @@ import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
 import { dispatchNotification } from "@/lib/integrations/notifications";
 import { acquireBookingSlotLocks } from "@/lib/guest-reservations";
+import { syncCompletedBookingAttendanceTx } from "@/lib/attendance-service";
 import { getIstDateKey, getIstDayBounds, parseIstDate } from "@/lib/timezone";
 
 const updateBookingSchema = z.object({
@@ -576,7 +577,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
           nextQueuePos = waitingList.reduce((m, b) => Math.max(m, b.queuePosition ?? 0), 0) + 1;
         }
 
-        return tx.booking.update({
+        const saved = await tx.booking.update({
           where: { id },
           data: {
             ...(nextStatus !== existing.status ? { status: nextStatus } : {}),
@@ -604,6 +605,15 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
             instructor: { include: { user: { select: { id: true, fullName: true } } } },
           },
         });
+
+        if (nextStatus === "COMPLETED" && nextDailyStatus !== "POSTPONED") {
+          await syncCompletedBookingAttendanceTx(tx, {
+            bookingId: id,
+            actorUserId: session.userId,
+          });
+        }
+
+        return saved;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     ).catch((err: unknown) => {

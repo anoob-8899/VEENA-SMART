@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { buildCsvDocument } from "@/lib/csv";
+import { formatIstTimestampTime, getIstDateKey } from "@/lib/timezone";
 
 export async function GET(req: Request) {
   try {
@@ -35,16 +36,32 @@ export async function GET(req: Request) {
           instructor: { include: { user: true } },
           booking: true,
         },
-        orderBy: { date: "desc" },
+        orderBy: [{ date: "desc" }, { markedAt: "desc" }],
       });
       csv = buildCsvDocument(
-        ["Date", "Student", "Instructor", "Session", "Status", "Acknowledgement", "Correction Note"],
+        [
+          "IST Date",
+          "Class #",
+          "Student Code",
+          "Student",
+          "Instructor",
+          "Vehicle Category",
+          "Session",
+          "Status",
+          "Marked Time (IST)",
+          "Acknowledgement",
+          "Correction Note",
+        ],
         rows.map((a) => [
-          a.date.toISOString().slice(0, 10),
+          getIstDateKey(a.date),
+          a.classNumber ?? "",
+          a.student.studentCode,
           a.student.user.fullName,
           a.instructor.user.fullName,
-          a.booking?.sessionType ?? "General",
+          a.vehicleCategory ?? "",
+          a.booking ? `${a.booking.bookingCode} (${a.booking.sessionType})` : "General",
           a.status,
+          formatIstTimestampTime(a.markedAt) ?? "",
           a.acknowledgement ?? "",
           a.correctionNote ?? "",
         ])

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
+import { syncCompletedBookingAttendanceTx } from "@/lib/attendance-service";
 import { getIstDateKey, getIstDayBounds } from "@/lib/timezone";
 
 const updateHQueueSchema = z.object({
@@ -266,7 +267,7 @@ export async function PATCH(
         const nextCompletedAt =
           status === "COMPLETED" ? fresh.completedAt ?? now : null;
 
-        return tx.booking.update({
+        const saved = await tx.booking.update({
           where: { id },
           data: {
             hQueueStatus: status,
@@ -289,6 +290,15 @@ export async function PATCH(
             dailyStatusNote: true,
           },
         });
+
+        if (status === "COMPLETED") {
+          await syncCompletedBookingAttendanceTx(tx, {
+            bookingId: id,
+            actorUserId: session.userId,
+          });
+        }
+
+        return saved;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );

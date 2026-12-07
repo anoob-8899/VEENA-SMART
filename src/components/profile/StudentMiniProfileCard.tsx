@@ -34,6 +34,7 @@ export interface StudentMiniProfileCardProps {
   };
   profileHref?: string;
   onViewProfile?: () => void;
+  viewProfileLabel?: string;
   topBadge?: ReactNode;
   footerSlot?: ReactNode;
   testId?: string;
@@ -44,6 +45,7 @@ export function StudentMiniProfileCard({
   student,
   profileHref,
   onViewProfile,
+  viewProfileLabel = "View Profile",
   topBadge,
   footerSlot,
   testId,
@@ -106,7 +108,7 @@ export function StudentMiniProfileCard({
       }}
       profileHref={profileHref}
       onViewProfile={onViewProfile}
-      viewProfileLabel="View Profile"
+      viewProfileLabel={viewProfileLabel}
       topBadge={topBadge}
       footerSlot={footerSlot}
       testId={testId}

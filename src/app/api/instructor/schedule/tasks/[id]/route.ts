@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
+import { syncCompletedBookingAttendanceTx } from "@/lib/attendance-service";
 
 const updateTaskSchema = z.object({
   source: z.enum(["DUTY", "BOOKING"]),
@@ -130,28 +132,42 @@ export async function PATCH(
             ? "POSTPONED"
             : "SCHEDULED";
 
-    const updated = await prisma.booking.update({
-      where: { id },
-      data: {
-        status: nextBookingStatus,
-        dailyStatus: nextDailyStatus,
-        dailyStatusUpdatedAt: now,
-        completedAt: status === "COMPLETED" ? existing.completedAt ?? now : null,
-        ...(existing.sessionType === "H_PRACTICE" && status === "COMPLETED"
-          ? { hQueueStatus: "COMPLETED" }
-          : existing.sessionType === "H_PRACTICE" && status === "IN_PROGRESS"
-            ? { hQueueStatus: "PRACTISING" }
-            : {}),
-        ...(notes !== undefined ? { dailyStatusNote: notes } : {}),
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        const saved = await tx.booking.update({
+          where: { id },
+          data: {
+            status: nextBookingStatus,
+            dailyStatus: nextDailyStatus,
+            dailyStatusUpdatedAt: now,
+            completedAt: status === "COMPLETED" ? existing.completedAt ?? now : null,
+            ...(existing.sessionType === "H_PRACTICE" && status === "COMPLETED"
+              ? { hQueueStatus: "COMPLETED" }
+              : existing.sessionType === "H_PRACTICE" && status === "IN_PROGRESS"
+                ? { hQueueStatus: "PRACTISING" }
+                : {}),
+            ...(notes !== undefined ? { dailyStatusNote: notes } : {}),
+          },
+          select: {
+            id: true,
+            status: true,
+            dailyStatus: true,
+            completedAt: true,
+            dailyStatusNote: true,
+          },
+        });
+
+        if (status === "COMPLETED") {
+          await syncCompletedBookingAttendanceTx(tx, {
+            bookingId: id,
+            actorUserId: session.userId,
+          });
+        }
+
+        return saved;
       },
-      select: {
-        id: true,
-        status: true,
-        dailyStatus: true,
-        completedAt: true,
-        dailyStatusNote: true,
-      },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
 
     await recordAuditLog({
       actorId: session.userId,

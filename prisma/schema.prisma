@@ -179,8 +179,9 @@ model User {
   notifications         Notification[]
   auditLogs             AuditLog[]
   recordedPayments      PaymentRecord[]
-  markedAttendance      AttendanceRecord[]     @relation("MarkedBy")
-  correctedAttendance   AttendanceRecord[]     @relation("CorrectedBy")
+  markedAttendance      AttendanceRecord[]        @relation("MarkedBy")
+  correctedAttendance   AttendanceRecord[]        @relation("CorrectedBy")
+  attendanceCorrections AttendanceCorrectionLog[] @relation("AttendanceCorrectionsBy")
   appliedDiscounts      DiscountRecord[]       @relation("DiscountAppliedBy")
   vehicleAssignments    VehicleAssignment[]    @relation("VehicleAssignedBy")
   documents             Document[]             @relation("DocumentOwner")
@@ -256,10 +257,12 @@ model StudentProfile {
   assignedInstructor   InstructorProfile? @relation(fields: [assignedInstructorId], references: [id])
   registrationDate     DateTime           @default(now())
   approvedAt           DateTime?
-  approvedById         String?
-  rejectedReason       String?
-  notes                String?
-  createdAt            DateTime           @default(now())
+  approvedById            String?
+  rejectedReason          String?
+  notes                   String?
+  additionalClasses       Int       @default(0)
+  attendanceCompletedAt   DateTime?
+  createdAt               DateTime  @default(now())
   updatedAt            DateTime           @updatedAt
 
   bookings                Booking[]
@@ -370,10 +373,13 @@ model AttendanceRecord {
   instructorId    String
   instructor      InstructorProfile @relation(fields: [instructorId], references: [id])
   date            DateTime
+  classNumber     Int?
+  vehicleCategory VehicleCategory?
   status          AttendanceStatus
   acknowledgement String?
   markedById      String
   markedBy        User              @relation("MarkedBy", fields: [markedById], references: [id])
+  markedAt        DateTime          @default(now())
   correctionNote  String?
   correctedById   String?
   correctedBy     User?             @relation("CorrectedBy", fields: [correctedById], references: [id])
@@ -381,7 +387,34 @@ model AttendanceRecord {
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
+  correctionHistory AttendanceCorrectionLog[]
+
   @@index([date, instructorId])
+  @@index([studentId, status, classNumber])
+  @@index([studentId, date])
+}
+
+model AttendanceCorrectionLog {
+  id                      String           @id @default(cuid())
+  attendanceRecordId      String
+  attendanceRecord        AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+  correctedById           String
+  correctedBy             User             @relation("AttendanceCorrectionsBy", fields: [correctedById], references: [id])
+  reason                  String
+  previousStatus          AttendanceStatus
+  newStatus               AttendanceStatus
+  previousDate            DateTime
+  newDate                 DateTime
+  previousClassNumber     Int?
+  newClassNumber          Int?
+  previousVehicleCategory VehicleCategory?
+  newVehicleCategory      VehicleCategory?
+  previousInstructorId    String
+  newInstructorId         String
+  createdAt               DateTime         @default(now())
+
+  @@index([attendanceRecordId, createdAt])
+  @@index([correctedById, createdAt])
 }
 
 model TrainingCategoryConfig {

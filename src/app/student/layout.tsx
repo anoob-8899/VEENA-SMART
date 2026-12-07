@@ -1,6 +1,7 @@
 import {
   Bell,
   CalendarCheck,
+  ClipboardCheck,
   CreditCard,
   LayoutDashboard,
   MapPin,
@@ -12,6 +13,7 @@ import { PortalShell, type NavItem } from "@/components/layout/PortalShell";
 
 const STUDENT_NAV: NavItem[] = [
   { label: "Dashboard", href: "/student", icon: <LayoutDashboard className="h-4 w-4" /> },
+  { label: "Attendance", href: "/student/attendance", icon: <ClipboardCheck className="h-4 w-4" /> },
   { label: "Sessions", href: "/student/bookings", icon: <CalendarCheck className="h-4 w-4" /> },
   { label: "Track Vehicle", href: "/student/tracking", icon: <MapPin className="h-4 w-4" /> },
   { label: "My Instructor", href: "/student/instructor", icon: <UserCheck className="h-4 w-4" /> },

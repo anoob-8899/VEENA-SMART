@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
+import { ClipboardCheck } from "lucide-react";
 import { StudentRecordView, type StudentRecordDetail } from "@/components/ui/StudentRecordView";
 import { ErrorState, LoadingState } from "@/components/ui/CommonStates";
 
@@ -101,7 +103,20 @@ export function DesktopInstructorStudentDetail() {
   return (
     <div className="space-y-6">
       {/* Security: Instructors cannot view payment records */}
-      <StudentRecordView student={student} backHref="/instructor/students" canViewPayments={false} />
+      <StudentRecordView
+        student={student}
+        backHref="/instructor/students"
+        canViewPayments={false}
+        actionSlot={
+          <Link
+            href={`/instructor/attendance?studentId=${encodeURIComponent(student.id)}`}
+            className="inline-flex items-center gap-1.5 px-4 py-2 veena-btn-primary text-xs font-semibold"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            Attendance Card
+          </Link>
+        }
+      />
 
       <form onSubmit={submitProgress} className="veena-card p-6 space-y-4">
         <h3 className="text-base font-medium text-[#102B50]">Record Training Progress & Remarks</h3>

@@ -139,6 +139,8 @@ export function buildStudentProfileCardData(input: {
   address?: string | null;
   course?: StudentProfileCardCourseInput | null;
   bookings?: StudentProfileCardBookingInput[];
+  additionalClasses?: number | null;
+  completedAttendanceCount?: number | null;
   twoWheelerTestDate?: string | Date | null;
   fourWheelerTestDate?: string | Date | null;
 }): StudentProfileCardData {
@@ -146,9 +148,13 @@ export function buildStudentProfileCardData(input: {
   const totalAllocatedClasses = Math.max(
     0,
     (input.course?.hPracticeSessions ?? 0) +
-      (input.course?.roadPracticeSessions ?? 0)
+      (input.course?.roadPracticeSessions ?? 0) +
+      Math.max(0, input.additionalClasses ?? 0)
   );
-  const completedClasses = bookings.filter(isCompletedTrainingClass).length;
+  const completedClasses =
+    typeof input.completedAttendanceCount === "number"
+      ? Math.max(0, input.completedAttendanceCount)
+      : bookings.filter(isCompletedTrainingClass).length;
   const remainingClasses = Math.max(0, totalAllocatedClasses - completedClasses);
   const completionPercentage =
     totalAllocatedClasses > 0

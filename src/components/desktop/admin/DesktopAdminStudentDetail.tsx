@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Car, Check, Copy, Edit3, KeyRound, Plus, Power, Save, X } from "lucide-react";
+import { Car, Check, ClipboardCheck, Copy, Edit3, KeyRound, Plus, Power, Save, X } from "lucide-react";
 import { StudentRecordView, type StudentRecordDetail } from "@/components/ui/StudentRecordView";
 import { ErrorState, LoadingState } from "@/components/ui/CommonStates";
 
@@ -443,6 +444,14 @@ export function DesktopAdminStudentDetail() {
             <KeyRound className="h-3.5 w-3.5 text-[#1E5BB8]" />
             Reset Password
           </button>
+
+          <Link
+            href={`/admin/attendance?studentId=${encodeURIComponent(student.id)}`}
+            className="inline-flex items-center gap-1.5 px-3 py-2 veena-btn-secondary text-xs font-semibold text-[#1E5BB8]"
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            Attendance Card
+          </Link>
 
           <button
             type="button"

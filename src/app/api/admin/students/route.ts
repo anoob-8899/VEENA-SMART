@@ -12,6 +12,7 @@ import { generateShortCode } from "@/lib/codes";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
 import { dispatchNotification } from "@/lib/integrations/notifications";
+import { getAggregatedAttendanceCounts } from "@/lib/attendance-service";
 import { buildStudentProfileCardData } from "@/lib/portal/student-profile-card";
 
 const createStudentSchema = z.object({
@@ -181,6 +182,10 @@ export async function GET(req: Request) {
       }),
     ]);
 
+    const attendanceCounts = await getAggregatedAttendanceCounts(
+      rawStudents.map((s) => s.id)
+    );
+
     const students = rawStudents.map((stu) => {
       const paymentSummary = computePaymentSummary(
         stu.course?.feeAmount,
@@ -193,7 +198,8 @@ export async function GET(req: Request) {
         avatarUrl: stu.user.avatarUrl,
         address: stu.address,
         course: stu.course,
-        bookings: stu.bookings ?? [],
+        additionalClasses: stu.additionalClasses,
+        completedAttendanceCount: attendanceCounts.get(stu.id)?.completed ?? 0,
         twoWheelerTestDate: stu.twoWheelerTestDate,
         fourWheelerTestDate: stu.fourWheelerTestDate,
       });
