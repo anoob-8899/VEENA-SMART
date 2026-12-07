@@ -6,6 +6,8 @@ import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
 import { dispatchNotification } from "@/lib/integrations/notifications";
+import { acquireBookingSlotLocks } from "@/lib/guest-reservations";
+import { getIstDateKey, getIstDayBounds, parseIstDate } from "@/lib/timezone";
 
 const updateBookingSchema = z.object({
   action: z.enum(["RESCHEDULE", "UPDATE", "CALL_NEXT"]).optional(),
@@ -138,6 +140,10 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
       const callResult = await prisma.$transaction(
         async (tx) => {
+          const existingDateKey = getIstDateKey(existing.scheduledDate);
+          const { startUtc: dayStart, endUtc: dayEnd } = getIstDayBounds(existingDateKey);
+          await acquireBookingSlotLocks(tx, [`booking-slot:${existingDateKey}:H_PRACTICE`]);
+
           const hCapSetting = await tx.schoolSetting.findUnique({ where: { key: "h_practice_capacity" } });
           const hCapacity = Math.max(1, Number(hCapSetting?.value ?? "1"));
 
@@ -145,7 +151,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
             where: {
               id: { not: existing.id },
               sessionType: "H_PRACTICE",
-              scheduledDate: existing.scheduledDate,
+              scheduledDate: { gte: dayStart, lt: dayEnd },
               status: { in: ["CONFIRMED", "PENDING"] },
               dailyStatus: { not: "POSTPONED" },
             },
@@ -221,11 +227,12 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       parsed.data.startTime &&
       parsed.data.endTime
     ) {
-      const newDate = new Date(parsed.data.scheduledDate);
-      if (Number.isNaN(newDate.getTime())) {
+      const newDate = parseIstDate(parsed.data.scheduledDate);
+      if (!newDate) {
         return NextResponse.json({ error: "Invalid scheduledDate" }, { status: 400 });
       }
-      newDate.setHours(0, 0, 0, 0);
+      const newDateKey = getIstDateKey(newDate);
+      const { startUtc: newDayStart, endUtc: newDayEnd } = getIstDayBounds(newDateKey);
 
       const newStart = parsed.data.startTime;
       const newEnd = parsed.data.endTime;
@@ -244,10 +251,17 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
       const updated = await prisma.$transaction(
         async (tx) => {
+          await acquireBookingSlotLocks(tx, [
+            `booking-slot:${newDateKey}:${existing.sessionType}`,
+            ...(existing.sessionType !== "H_PRACTICE"
+              ? [`booking-day-instructors:${newDateKey}`]
+              : []),
+          ]);
+
           const dayConflicts = await tx.booking.findMany({
             where: {
               id: { not: existing.id },
-              scheduledDate: newDate,
+              scheduledDate: { gte: newDayStart, lt: newDayEnd },
               status: { in: ["PENDING", "CONFIRMED", "WAITING"] },
             },
             select: {
@@ -305,7 +319,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
               where: {
                 id: { not: existing.id },
                 sessionType: "H_PRACTICE",
-                scheduledDate: newDate,
+                scheduledDate: { gte: newDayStart, lt: newDayEnd },
                 status: { in: ["CONFIRMED", "PENDING", "WAITING"] },
               },
               select: { status: true, startTime: true, endTime: true, queuePosition: true },
@@ -449,6 +463,13 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
     const updated = await prisma.$transaction(
       async (tx) => {
+        const existingDateKey = getIstDateKey(existing.scheduledDate);
+        const { startUtc: existingDayStart, endUtc: existingDayEnd } =
+          getIstDayBounds(existingDateKey);
+        await acquireBookingSlotLocks(tx, [
+          `booking-slot:${existingDateKey}:${existing.sessionType}`,
+        ]);
+
         // Enforce single-track H-practice occupancy when starting PRACTISING or promoting from WAITING
         if (
           existing.sessionType === "H_PRACTICE" &&
@@ -462,7 +483,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
             where: {
               id: { not: existing.id },
               sessionType: "H_PRACTICE",
-              scheduledDate: existing.scheduledDate,
+              scheduledDate: { gte: existingDayStart, lt: existingDayEnd },
               status: { in: ["CONFIRMED", "PENDING"] },
               ...(nextDailyStatus === "PRACTISING"
                 ? { dailyStatus: "PRACTISING" }
@@ -504,7 +525,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
           const sameDayBookings = await tx.booking.findMany({
             where: {
               id: { not: existing.id },
-              scheduledDate: existing.scheduledDate,
+              scheduledDate: { gte: existingDayStart, lt: existingDayEnd },
               status: { in: ["PENDING", "CONFIRMED", "WAITING"] },
             },
             select: {
@@ -547,7 +568,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
             where: {
               id: { not: existing.id },
               sessionType: "H_PRACTICE",
-              scheduledDate: existing.scheduledDate,
+              scheduledDate: { gte: existingDayStart, lt: existingDayEnd },
               status: "WAITING",
             },
             select: { queuePosition: true },
@@ -698,9 +719,12 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 }
 
 async function promoteNextInHQueue(scheduledDate: Date, startTime: string) {
+  const dateKey = getIstDateKey(scheduledDate);
+  const { startUtc: dayStart, endUtc: dayEnd } = getIstDayBounds(dateKey);
+
   const nextInQueue = await prisma.booking.findFirst({
     where: {
-      scheduledDate,
+      scheduledDate: { gte: dayStart, lt: dayEnd },
       startTime,
       sessionType: "H_PRACTICE",
       status: "WAITING",
@@ -712,11 +736,12 @@ async function promoteNextInHQueue(scheduledDate: Date, startTime: string) {
   if (nextInQueue) {
     const promoted = await prisma.$transaction(
       async (tx) => {
+        await acquireBookingSlotLocks(tx, [`booking-slot:${dateKey}:H_PRACTICE`]);
         const hCapSetting = await tx.schoolSetting.findUnique({ where: { key: "h_practice_capacity" } });
         const hCapacity = Math.max(1, Number(hCapSetting?.value ?? "1"));
         const occupied = await tx.booking.count({
           where: {
-            scheduledDate,
+            scheduledDate: { gte: dayStart, lt: dayEnd },
             startTime,
             sessionType: "H_PRACTICE",
             status: { in: ["CONFIRMED", "PENDING"] },
@@ -761,9 +786,10 @@ async function promoteNextInHQueue(scheduledDate: Date, startTime: string) {
 }
 
 async function renumberHQueue(scheduledDate: Date, startTime: string) {
+  const { startUtc: dayStart, endUtc: dayEnd } = getIstDayBounds(getIstDateKey(scheduledDate));
   const remaining = await prisma.booking.findMany({
     where: {
-      scheduledDate,
+      scheduledDate: { gte: dayStart, lt: dayEnd },
       startTime,
       sessionType: "H_PRACTICE",
       status: "WAITING",

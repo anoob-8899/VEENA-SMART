@@ -53,8 +53,15 @@ interface ResetRequestRow {
 const DEFAULT_SETTINGS: Record<string, string> = {
   school_name: "Veena Driving School",
   school_location: "Changanassery, Kerala, India",
+  school_phone: "",
+  school_email: "",
+  school_address: "",
+  school_hours: "",
   h_practice_capacity: "1",
   road_practice_capacity: "3",
+  h_practice_fee: "500",
+  road_practice_fee: "600",
+  guest_reservation_hold_minutes: "30",
   default_registration_fee: "12500",
   voucher_min_threshold: "15000",
   voucher_discount_amount: "1000",
@@ -361,6 +368,83 @@ export function MobileAdminSettings() {
               onChange={(e) => setSettings({ ...settings, school_location: e.target.value })}
               className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
             />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-[#102B50] mb-1">Office Phone</label>
+              <input
+                type="tel"
+                placeholder="Not configured"
+                value={settings.school_phone ?? ""}
+                onChange={(e) => setSettings({ ...settings, school_phone: e.target.value })}
+                className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#102B50] mb-1">Office Email</label>
+              <input
+                type="email"
+                placeholder="Not configured"
+                value={settings.school_email ?? ""}
+                onChange={(e) => setSettings({ ...settings, school_email: e.target.value })}
+                className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#102B50] mb-1">Office Address</label>
+            <input
+              placeholder="Not configured"
+              value={settings.school_address ?? ""}
+              onChange={(e) => setSettings({ ...settings, school_address: e.target.value })}
+              className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#102B50] mb-1">Operating Hours</label>
+            <input
+              placeholder="Not configured"
+              value={settings.school_hours ?? ""}
+              onChange={(e) => setSettings({ ...settings, school_hours: e.target.value })}
+              className="veena-input w-full px-3 py-2.5 text-sm min-h-[42px]"
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="block text-xs font-semibold text-[#102B50] mb-1">H Fee (₹)</label>
+              <input
+                type="number"
+                min={100}
+                max={50000}
+                value={settings.h_practice_fee ?? "500"}
+                onChange={(e) => setSettings({ ...settings, h_practice_fee: e.target.value })}
+                className="veena-input w-full px-2.5 py-2.5 text-sm min-h-[42px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#102B50] mb-1">Road Fee (₹)</label>
+              <input
+                type="number"
+                min={100}
+                max={50000}
+                value={settings.road_practice_fee ?? "600"}
+                onChange={(e) => setSettings({ ...settings, road_practice_fee: e.target.value })}
+                className="veena-input w-full px-2.5 py-2.5 text-sm min-h-[42px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#102B50] mb-1">Hold (min)</label>
+              <input
+                type="number"
+                min={15}
+                max={1440}
+                value={settings.guest_reservation_hold_minutes ?? "30"}
+                onChange={(e) =>
+                  setSettings({ ...settings, guest_reservation_hold_minutes: e.target.value })
+                }
+                className="veena-input w-full px-2.5 py-2.5 text-sm min-h-[42px]"
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <div>
