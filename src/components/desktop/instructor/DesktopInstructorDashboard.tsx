@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarCheck, CalendarDays, Car, Users } from "lucide-react";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { ErrorState, ReconnectingPill, StaleDataNotice } from "@/components/ui/CommonStates";
+import { PortalDashboardSkeleton } from "@/components/ui/DashboardSkeletons";
+import { formatLastUpdated, useReliableQuery } from "@/lib/client-fetch";
 
 interface InstructorDashboardData {
   instructor: {
@@ -25,52 +26,41 @@ interface InstructorDashboardData {
 }
 
 export function DesktopInstructorDashboard() {
-  const [data, setData] = useState<InstructorDashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data,
+    loading,
+    isRefreshing,
+    isReconnecting,
+    retryAttempt,
+    error,
+    lastUpdatedAt,
+    refetch,
+  } = useReliableQuery<InstructorDashboardData>("/api/instructor/dashboard?scope=summary");
 
-  const fetchDashboard = useCallback(async () => {
-    const res = await fetch("/api/instructor/dashboard?scope=summary");
-    if (!res.ok) throw new Error("Failed to load instructor dashboard.");
-    return (await res.json()) as InstructorDashboardData;
-  }, []);
+  if (loading && !data) {
+    return (
+      <div className="space-y-4">
+        {isReconnecting && (
+          <div className="flex justify-end">
+            <ReconnectingPill retryAttempt={retryAttempt} />
+          </div>
+        )}
+        <PortalDashboardSkeleton />
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <ErrorState
+        message={error?.message ?? "We’re having trouble refreshing your data."}
+        isAuthError={error?.isAuthError}
+        requestId={error?.requestId}
+        onRetry={() => void refetch({ forceFresh: true })}
+      />
+    );
+  }
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const json = await fetchDashboard();
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error");
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchDashboard]);
-
-  useEffect(() => {
-    let active = true;
-    fetchDashboard()
-      .then((json) => {
-        if (active) {
-          setData(json);
-          setError(null);
-        }
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Error");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [fetchDashboard]);
-
-  if (loading) return <LoadingState label="Loading Instructor Dashboard..." />;
-  if (error || !data) return <ErrorState message={error ?? "Error"} onRetry={load} />;
-
+  const lastUpdatedLabel = formatLastUpdated(lastUpdatedAt);
   const { instructor, metrics } = data;
   const completionPct =
     metrics.todayTotalCount > 0
@@ -79,6 +69,18 @@ export function DesktopInstructorDashboard() {
 
   return (
     <div className="space-y-6" data-testid="desktop-instructor-dashboard">
+      {isReconnecting && (
+        <div className="flex justify-end">
+          <ReconnectingPill lastUpdatedLabel={lastUpdatedLabel} retryAttempt={retryAttempt} />
+        </div>
+      )}
+      {error && !isReconnecting && (
+        <StaleDataNotice
+          lastUpdatedLabel={lastUpdatedLabel}
+          onRetry={() => void refetch({ forceFresh: true })}
+          isRefreshing={isRefreshing}
+        />
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>

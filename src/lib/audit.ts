@@ -1,5 +1,6 @@
 import type { Role } from "@prisma/client";
 import { prisma } from "./prisma";
+import { invalidateAdminOverviewCache } from "./server-cache";
 
 interface AuditInput {
   actorId: string;
@@ -12,6 +13,7 @@ interface AuditInput {
 }
 
 export async function recordAuditLog(input: AuditInput): Promise<void> {
+  invalidateAdminOverviewCache();
   try {
     await prisma.auditLog.create({
       data: {

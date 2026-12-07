@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarCheck, CalendarDays, Car, Users } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { ErrorState, ReconnectingPill, StaleDataNotice } from "@/components/ui/CommonStates";
+import { PortalDashboardSkeleton } from "@/components/ui/DashboardSkeletons";
 import { MobilePageHeader } from "@/components/mobile/MobilePrimitives";
+import { formatLastUpdated, useReliableQuery } from "@/lib/client-fetch";
 
 interface InstructorDashboardData {
   instructor: {
@@ -26,46 +28,20 @@ interface InstructorDashboardData {
 }
 
 export function MobileInstructorDashboard() {
-  const [data, setData] = useState<InstructorDashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data,
+    loading,
+    isRefreshing,
+    isReconnecting,
+    retryAttempt,
+    error,
+    lastUpdatedAt,
+    refetch,
+  } = useReliableQuery<InstructorDashboardData>("/api/instructor/dashboard?scope=summary");
   const [actionError, setActionError] = useState<string | null>(null);
   const [togglingAvail, setTogglingAvail] = useState(false);
 
-  const fetchDashboard = useCallback(async () => {
-    const res = await fetch("/api/instructor/dashboard?scope=summary");
-    if (!res.ok) throw new Error("Failed to load instructor dashboard.");
-    return (await res.json()) as InstructorDashboardData;
-  }, []);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setData(await fetchDashboard());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error");
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchDashboard]);
-
-  useEffect(() => {
-    let active = true;
-    fetchDashboard()
-      .then((json) => {
-        if (active) setData(json);
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Error");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [fetchDashboard]);
+  const load = () => refetch({ forceFresh: true });
 
   async function toggleAvailability() {
     if (!data || data.instructor.canEditProfile === false) return;
@@ -88,13 +64,40 @@ export function MobileInstructorDashboard() {
     }
   }
 
-  if (loading) return <LoadingState label="Loading Instructor Dashboard..." />;
-  if (error || !data) return <ErrorState message={error ?? "Error"} onRetry={load} />;
+  if (loading && !data) {
+    return (
+      <div className="space-y-3">
+        {isReconnecting && <ReconnectingPill retryAttempt={retryAttempt} />}
+        <PortalDashboardSkeleton />
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <ErrorState
+        message={error?.message ?? "We’re having trouble refreshing your data."}
+        isAuthError={error?.isAuthError}
+        requestId={error?.requestId}
+        onRetry={() => void load()}
+      />
+    );
+  }
 
+  const lastUpdatedLabel = formatLastUpdated(lastUpdatedAt);
   const { instructor, metrics } = data;
 
   return (
     <div className="space-y-4" data-testid="mobile-instructor-dashboard">
+      {isReconnecting && (
+        <ReconnectingPill lastUpdatedLabel={lastUpdatedLabel} retryAttempt={retryAttempt} />
+      )}
+      {error && !isReconnecting && (
+        <StaleDataNotice
+          lastUpdatedLabel={lastUpdatedLabel}
+          onRetry={() => void load()}
+          isRefreshing={isRefreshing}
+        />
+      )}
       <MobilePageHeader
         title={`Welcome, ${instructor.user.fullName.split(" ")[0]}`}
         subtitle={`${instructor.instructorCode} • ${metrics.totalAssignedStudents} assigned students`}

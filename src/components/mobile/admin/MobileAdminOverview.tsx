@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CalendarCheck,
@@ -13,8 +12,10 @@ import {
   Users,
 } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { ErrorState, ReconnectingPill, StaleDataNotice } from "@/components/ui/CommonStates";
+import { MobileAdminOverviewSkeleton } from "@/components/ui/DashboardSkeletons";
 import { MobilePageHeader } from "@/components/mobile/MobilePrimitives";
+import { formatLastUpdated, useReliableQuery } from "@/lib/client-fetch";
 
 interface OverviewResponse {
   stats: {
@@ -72,52 +73,56 @@ const QUICK_MODULES = [
 ];
 
 export function MobileAdminOverview() {
-  const [data, setData] = useState<OverviewResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data,
+    loading,
+    isRefreshing,
+    isReconnecting,
+    retryAttempt,
+    error,
+    lastUpdatedAt,
+    refetch,
+  } = useReliableQuery<OverviewResponse>("/api/admin/overview");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/admin/overview");
-      if (!res.ok) throw new Error("Failed to load admin overview.");
-      setData((await res.json()) as OverviewResponse);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const handleRefresh = () => {
+    void refetch({ forceFresh: true });
+  };
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/admin/overview")
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Failed to load admin overview.");
-        return (await res.json()) as OverviewResponse;
-      })
-      .then((json) => {
-        if (active) setData(json);
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Error");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  if (loading && !data) {
+    return (
+      <div className="space-y-3">
+        {isReconnecting && <ReconnectingPill retryAttempt={retryAttempt} />}
+        <MobileAdminOverviewSkeleton />
+      </div>
+    );
+  }
 
-  if (loading) return <LoadingState label="Loading Veena Admin Console..." />;
-  if (error || !data) return <ErrorState message={error ?? "Error"} onRetry={load} />;
+  if (!data) {
+    return (
+      <ErrorState
+        message={error?.message ?? "We’re having trouble refreshing your data."}
+        isAuthError={error?.isAuthError}
+        requestId={error?.requestId}
+        onRetry={handleRefresh}
+      />
+    );
+  }
 
+  const lastUpdatedLabel = formatLastUpdated(lastUpdatedAt);
   const s = data.stats;
 
   return (
     <div className="space-y-4" data-testid="mobile-admin-overview">
+      {isReconnecting && (
+        <ReconnectingPill lastUpdatedLabel={lastUpdatedLabel} retryAttempt={retryAttempt} />
+      )}
+      {error && !isReconnecting && (
+        <StaleDataNotice
+          lastUpdatedLabel={lastUpdatedLabel}
+          onRetry={handleRefresh}
+          isRefreshing={isRefreshing}
+        />
+      )}
       <MobilePageHeader
         title="Admin Console"
         subtitle="Changanassery Operations • Mobile Control"

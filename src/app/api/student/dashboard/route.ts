@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { prisma, withDbRetry } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
@@ -33,7 +33,9 @@ export async function GET(req: Request) {
       categories,
       activeVouchers,
       attendanceCounts,
-    ] = await Promise.all([
+    ] = await withDbRetry(
+      () =>
+        Promise.all([
       prisma.studentProfile.findUnique({
         where: { id: studentId },
         include: {
@@ -205,7 +207,9 @@ export async function GET(req: Request) {
             },
           }),
       getAggregatedAttendanceCounts([studentId]),
-    ]);
+    ]),
+      { maxRetries: 2, baseDelayMs: 150, label: "studentDashboard.get" }
+    );
 
     if (!studentCore) {
       return NextResponse.json({ error: "Student profile not found" }, { status: 404 });

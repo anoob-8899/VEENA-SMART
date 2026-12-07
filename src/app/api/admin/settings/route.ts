@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { prisma, withDbRetry } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { recordAuditLog } from "@/lib/audit";
@@ -45,14 +45,18 @@ const PHONE_CHARS_RE = /^[+\d\s\-()]+$/;
 export async function GET() {
   try {
     await requireRole(["ADMIN"]);
-    const [settings, categories, courses] = await Promise.all([
-      prisma.schoolSetting.findMany(),
-      prisma.trainingCategoryConfig.findMany({ orderBy: { sortOrder: "asc" } }),
-      prisma.course.findMany({ orderBy: { feeAmount: "asc" } }),
-    ]);
+    const [settings, categories, courses] = await withDbRetry(
+      () =>
+        Promise.all([
+          prisma.schoolSetting.findMany(),
+          prisma.trainingCategoryConfig.findMany({ orderBy: { sortOrder: "asc" } }),
+          prisma.course.findMany({ orderBy: { feeAmount: "asc" } }),
+        ]),
+      { maxRetries: 2, baseDelayMs: 150, label: "adminSettings.get" }
+    );
     return NextResponse.json({ settings, categories, courses });
   } catch (err) {
-    return handleApiError(err);
+    return handleApiError(err, { route: "/api/admin/settings" });
   }
 }
 

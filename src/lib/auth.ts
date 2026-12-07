@@ -235,55 +235,65 @@ export async function getVerifiedSession(options?: {
     return { session: null, hasCookie: true };
   }
 
-  const { prisma } = await import("./prisma");
-  const dbSession = await prisma.userSession.findUnique({
-    where: { id: parsed.sessionId },
-    include: {
-      user: {
-        select: {
-          id: true,
-          email: true,
-          userCode: true,
-          fullName: true,
-          phone: true,
-          role: true,
-          ...(includeAvatar ? { avatarUrl: true } : {}),
-          isActive: true,
-          tokenVersion: true,
-          mustChangePassword: true,
-          studentProfile: {
+  const { prisma, withDbRetry } = await import("./prisma");
+  const dbSession = await withDbRetry(
+    () =>
+      prisma.userSession.findUnique({
+        where: { id: parsed.sessionId },
+        include: {
+          user: {
             select: {
               id: true,
-              studentCode: true,
-              status: true,
-              courseId: true,
-              assignedInstructorId: true,
-              ...(includeAssignedInstructor
-                ? {
-                    assignedInstructor: {
+              email: true,
+              userCode: true,
+              fullName: true,
+              phone: true,
+              role: true,
+              ...(includeAvatar ? { avatarUrl: true } : {}),
+              isActive: true,
+              tokenVersion: true,
+              mustChangePassword: true,
+              studentProfile:
+                parsed.role === "STUDENT"
+                  ? {
+                      select: {
+                        id: true,
+                        studentCode: true,
+                        status: true,
+                        courseId: true,
+                        assignedInstructorId: true,
+                        ...(includeAssignedInstructor
+                          ? {
+                              assignedInstructor: {
+                                select: {
+                                  id: true,
+                                  instructorCode: true,
+                                  user: { select: { fullName: true } },
+                                },
+                              },
+                            }
+                          : {}),
+                      },
+                    }
+                  : false,
+              instructorProfile:
+                parsed.role === "INSTRUCTOR"
+                  ? {
                       select: {
                         id: true,
                         instructorCode: true,
-                        user: { select: { fullName: true } },
+                        isActive: true,
+                        isAvailable: true,
+                        canEditProfile: true,
                       },
-                    },
-                  }
-                : {}),
-            },
-          },
-          instructorProfile: {
-            select: {
-              id: true,
-              instructorCode: true,
-              isActive: true,
-              isAvailable: true,
-              canEditProfile: true,
+                    }
+                  : false,
             },
           },
         },
-      },
-    },
-  });
+      }),
+    { maxRetries: 1, baseDelayMs: 120, label: "getVerifiedSession" }
+  );
 
   if (!dbSession || dbSession.userId !== parsed.userId) {
     return { session: null, hasCookie: true };
@@ -334,7 +344,7 @@ export async function getVerifiedSession(options?: {
                 : null,
           }
         : null,
-      instructorProfile: user.instructorProfile,
+      instructorProfile: user.instructorProfile ?? null,
     },
   };
 }

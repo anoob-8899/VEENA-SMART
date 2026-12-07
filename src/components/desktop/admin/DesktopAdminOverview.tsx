@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -10,13 +9,16 @@ import {
   Clock,
   CreditCard,
   Plus,
+  RefreshCw,
   Settings,
   UserCheck,
   Users,
 } from "lucide-react";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { ErrorState, ReconnectingPill, StaleDataNotice } from "@/components/ui/CommonStates";
+import { DesktopAdminOverviewSkeleton } from "@/components/ui/DashboardSkeletons";
+import { formatLastUpdated, useReliableQuery } from "@/lib/client-fetch";
 
 interface OverviewResponse {
   stats: {
@@ -85,6 +87,8 @@ interface OverviewResponse {
     instructor: { user: { fullName: string } };
     vehicle?: { registrationNumber: string } | null;
   }>;
+  degradedSections?: string[];
+  generatedAt?: string;
 }
 
 const PILL_TABS = [
@@ -99,56 +103,46 @@ const PILL_TABS = [
 ];
 
 export function DesktopAdminOverview() {
-  const [data, setData] = useState<OverviewResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data,
+    loading,
+    isRefreshing,
+    isReconnecting,
+    retryAttempt,
+    error,
+    lastUpdatedAt,
+    refetch,
+  } = useReliableQuery<OverviewResponse>("/api/admin/overview");
 
-  const fetchOverview = useCallback(async () => {
-    const res = await fetch("/api/admin/overview");
-    if (!res.ok) {
-      throw new Error("Failed to load admin overview. Ensure PostgreSQL is connected.");
-    }
-    return (await res.json()) as OverviewResponse;
-  }, []);
+  const handleRefresh = () => {
+    void refetch({ forceFresh: true });
+  };
 
-  const loadOverview = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const json = await fetchOverview();
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load dashboard");
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchOverview]);
+  if (loading && !data) {
+    return (
+      <div className="space-y-4">
+        {isReconnecting && (
+          <div className="flex justify-end">
+            <ReconnectingPill retryAttempt={retryAttempt} />
+          </div>
+        )}
+        <DesktopAdminOverviewSkeleton />
+      </div>
+    );
+  }
 
-  useEffect(() => {
-    let active = true;
-    fetchOverview()
-      .then((json) => {
-        if (active) {
-          setData(json);
-          setError(null);
-        }
-      })
-      .catch((err) => {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Unable to load dashboard");
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [fetchOverview]);
+  if (!data) {
+    return (
+      <ErrorState
+        message={error?.message ?? "We’re having trouble refreshing your data."}
+        isAuthError={error?.isAuthError}
+        requestId={error?.requestId}
+        onRetry={handleRefresh}
+      />
+    );
+  }
 
-  if (loading) return <LoadingState label="Loading Veena Admin Console..." />;
-  if (error || !data) return <ErrorState message={error ?? "No data available"} onRetry={loadOverview} />;
-
+  const lastUpdatedLabel = formatLastUpdated(lastUpdatedAt);
   const s = data.stats;
   const activeRatio = s.totalStudents > 0 ? Math.round((s.activeStudents / s.totalStudents) * 100) : 0;
   const sessionTotal = s.todayScheduledSessions + s.todayCompletedSessions;
@@ -156,6 +150,20 @@ export function DesktopAdminOverview() {
 
   return (
     <div className="space-y-6">
+      {error && !isReconnecting && (
+        <StaleDataNotice
+          lastUpdatedLabel={lastUpdatedLabel}
+          onRetry={handleRefresh}
+          isRefreshing={isRefreshing}
+        />
+      )}
+      {data.degradedSections && data.degradedSections.length > 0 && !error && (
+        <StaleDataNotice
+          lastUpdatedLabel={lastUpdatedLabel}
+          onRetry={handleRefresh}
+          isRefreshing={isRefreshing}
+        />
+      )}
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -164,10 +172,24 @@ export function DesktopAdminOverview() {
           </h1>
           <p className="text-sm text-[#4E607A] mt-0.5">
             Changanassery Driving School Console • Live operational summary
+            {lastUpdatedLabel ? ` • Updated ${lastUpdatedLabel}` : ""}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
+          {isReconnecting && (
+            <ReconnectingPill lastUpdatedLabel={lastUpdatedLabel} retryAttempt={retryAttempt} />
+          )}
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            className="h-10 w-10 rounded-full veena-btn-secondary flex items-center justify-center text-[#102B50] hover:text-[#1E5BB8] disabled:opacity-50"
+            title="Refresh dashboard"
+            aria-label="Refresh dashboard"
+          >
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+          </button>
           <Link
             href="/admin/settings"
             prefetch={false}

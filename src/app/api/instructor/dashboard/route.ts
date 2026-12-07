@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, withDbRetry } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { getIstDayBounds } from "@/lib/timezone";
@@ -26,7 +26,9 @@ export async function GET(req: Request) {
         todayDuties,
         upcomingBookingsCount,
         upcomingDutiesCount,
-      ] = await Promise.all([
+      ] = await withDbRetry(
+        () =>
+          Promise.all([
         prisma.instructorProfile.findUnique({
           where: { id: instructorId },
           select: {
@@ -85,7 +87,9 @@ export async function GET(req: Request) {
             taskStatus: { in: ["SCHEDULED", "IN_PROGRESS"] },
           },
         }),
-      ]);
+      ]),
+        { maxRetries: 2, baseDelayMs: 150, label: "instructorDashboard.summary" }
+      );
 
       if (!instructorCore) {
         return NextResponse.json({ error: "Instructor profile not found" }, { status: 404 });

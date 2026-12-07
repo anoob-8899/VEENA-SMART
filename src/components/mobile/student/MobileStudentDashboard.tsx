@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -14,7 +14,8 @@ import {
   UserCheck,
 } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { ErrorState, LoadingState } from "@/components/ui/CommonStates";
+import { ErrorState, ReconnectingPill, StaleDataNotice } from "@/components/ui/CommonStates";
+import { PortalDashboardSkeleton } from "@/components/ui/DashboardSkeletons";
 import {
   MobileBottomSheet,
   MobilePageHeader,
@@ -27,6 +28,7 @@ import {
   buildStudentProfileCardData,
   type StudentProfileCardData,
 } from "@/lib/portal/student-profile-card";
+import { formatLastUpdated, useReliableQuery } from "@/lib/client-fetch";
 
 interface StudentDashboardData {
   student: {
@@ -86,9 +88,17 @@ interface StudentDashboardData {
 }
 
 export function MobileStudentDashboard() {
-  const [data, setData] = useState<StudentDashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data,
+    setData,
+    loading,
+    isRefreshing,
+    isReconnecting,
+    retryAttempt,
+    error,
+    lastUpdatedAt,
+    refetch,
+  } = useReliableQuery<StudentDashboardData>("/api/student/dashboard?scope=summary");
   const [quickEditOpen, setQuickEditOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [phone, setPhone] = useState("");
@@ -97,47 +107,17 @@ export function MobileStudentDashboard() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const fetchDashboard = useCallback(async () => {
-    const res = await fetch("/api/student/dashboard?scope=summary");
-    if (!res.ok) throw new Error("Failed to load student dashboard.");
-    return (await res.json()) as StudentDashboardData;
-  }, []);
-
-  const applyData = useCallback((json: StudentDashboardData) => {
-    setData(json);
-    setPhone(json.student.user.phone ?? "");
-    setEmergencyContact(json.student.emergencyContact ?? "");
-    setAddress(json.student.address ?? "");
-  }, []);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      applyData(await fetchDashboard());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error");
-    } finally {
-      setLoading(false);
+  const openQuickEdit = () => {
+    if (data?.student) {
+      setPhone(data.student.user.phone ?? "");
+      setEmergencyContact(data.student.emergencyContact ?? "");
+      setAddress(data.student.address ?? "");
     }
-  }, [applyData, fetchDashboard]);
+    setSaveError(null);
+    setQuickEditOpen(true);
+  };
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchDashboard()
-      .then((json) => {
-        if (!cancelled) applyData(json);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Error");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [applyData, fetchDashboard]);
+  const load = () => refetch({ forceFresh: true });
 
   async function saveQuickContact(e: React.FormEvent) {
     e.preventDefault();
@@ -159,7 +139,7 @@ export function MobileStudentDashboard() {
         return;
       }
       setQuickEditOpen(false);
-      applyData(await fetchDashboard());
+      await load();
     } catch {
       setSaveError("Network error while updating profile.");
     } finally {
@@ -190,9 +170,26 @@ export function MobileStudentDashboard() {
     });
   }, [data]);
 
-  if (loading) return <LoadingState label="Loading your mobile portal..." />;
-  if (error || !data) return <ErrorState message={error ?? "Error"} onRetry={load} />;
+  if (loading && !data) {
+    return (
+      <div className="space-y-3">
+        {isReconnecting && <ReconnectingPill retryAttempt={retryAttempt} />}
+        <PortalDashboardSkeleton />
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <ErrorState
+        message={error?.message ?? "We’re having trouble refreshing your data."}
+        isAuthError={error?.isAuthError}
+        requestId={error?.requestId}
+        onRetry={() => void load()}
+      />
+    );
+  }
 
+  const lastUpdatedLabel = formatLastUpdated(lastUpdatedAt);
   const { student, notifications, paymentConfig } = data;
   const isApproved = ["APPROVED", "ACTIVE", "COMPLETED"].includes(student.status);
 
@@ -220,6 +217,16 @@ export function MobileStudentDashboard() {
 
   return (
     <div className="space-y-4" data-testid="mobile-student-dashboard">
+      {isReconnecting && (
+        <ReconnectingPill lastUpdatedLabel={lastUpdatedLabel} retryAttempt={retryAttempt} />
+      )}
+      {error && !isReconnecting && (
+        <StaleDataNotice
+          lastUpdatedLabel={lastUpdatedLabel}
+          onRetry={() => void load()}
+          isRefreshing={isRefreshing}
+        />
+      )}
       <MobilePageHeader
         title={`Hi, ${student.user.fullName.split(" ")[0]}`}
         subtitle={`${student.studentCode} • ${student.course?.name ?? "Course pending"}`}
@@ -247,7 +254,7 @@ export function MobileStudentDashboard() {
             </button>
             <button
               type="button"
-              onClick={() => setQuickEditOpen(true)}
+              onClick={openQuickEdit}
               className="min-h-[42px] px-3 veena-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
             >
               <Edit3 className="h-3.5 w-3.5" />
