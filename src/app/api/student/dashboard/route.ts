@@ -208,7 +208,7 @@ export async function GET(req: Request) {
           }),
       getAggregatedAttendanceCounts([studentId]),
     ]),
-      { maxRetries: 2, baseDelayMs: 150, label: "studentDashboard.get" }
+      { maxRetries: 1, baseDelayMs: 120, label: "studentDashboard.get" }
     );
 
     if (!studentCore) {

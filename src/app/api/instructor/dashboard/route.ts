@@ -88,7 +88,7 @@ export async function GET(req: Request) {
           },
         }),
       ]),
-        { maxRetries: 2, baseDelayMs: 150, label: "instructorDashboard.summary" }
+        { maxRetries: 1, baseDelayMs: 120, label: "instructorDashboard.summary" }
       );
 
       if (!instructorCore) {

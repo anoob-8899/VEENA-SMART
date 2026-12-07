@@ -7,7 +7,7 @@ export interface ReliableFetchOptions {
   headers?: HeadersInit;
   body?: BodyInit | null;
   signal?: AbortSignal;
-  /** Maximum retry attempts (default 3 for GET/HEAD, 0 for writes unless idempotent). */
+  /** Maximum retry attempts (default 2 for GET/HEAD, 0 for writes unless idempotent). */
   maxRetries?: number;
   /** Initial backoff delay in ms (default 400). */
   baseDelayMs?: number;
@@ -120,7 +120,7 @@ export async function fetchJsonWithRetry<T>(
   const method = (options.method ?? "GET").toUpperCase();
   const isSafeRead = method === "GET" || method === "HEAD";
   const canRetry = isSafeRead || options.idempotent === true;
-  const maxRetries = canRetry ? Math.min(Math.max(options.maxRetries ?? 3, 0), 3) : 0;
+  const maxRetries = canRetry ? Math.min(Math.max(options.maxRetries ?? 2, 0), 3) : 0;
   const baseDelayMs = options.baseDelayMs ?? 400;
   const maxDelayMs = options.maxDelayMs ?? 4000;
   const budgetMs = options.budgetMs ?? 15000;
@@ -307,7 +307,7 @@ export function useReliableQuery<T>(
   }
 ): UseReliableQueryResult<T> {
   const enabled = options?.enabled ?? true;
-  const maxRetries = options?.maxRetries ?? 3;
+  const maxRetries = options?.maxRetries ?? 2;
   const budgetMs = options?.budgetMs ?? 15000;
 
   const [data, setData] = useState<T | null>(null);
@@ -320,7 +320,7 @@ export function useReliableQuery<T>(
 
   const abortRef = useRef<AbortController | null>(null);
   const hasDataRef = useRef<boolean>(false);
-  const hasErrorRef = useRef<boolean>(false);
+  const hasRetryableErrorRef = useRef<boolean>(false);
 
   const runFetch = useCallback(
     async (opts?: { forceFresh?: boolean }) => {
@@ -336,7 +336,7 @@ export function useReliableQuery<T>(
         setLoading(true);
       }
       setError(null);
-      hasErrorRef.current = false;
+      hasRetryableErrorRef.current = false;
       setRetryAttempt(0);
       setIsReconnecting(false);
 
@@ -361,7 +361,7 @@ export function useReliableQuery<T>(
         if (controller.signal.aborted) return;
 
         hasDataRef.current = true;
-        hasErrorRef.current = false;
+        hasRetryableErrorRef.current = false;
         setData(result);
         setError(null);
         setLastUpdatedAt(new Date());
@@ -378,7 +378,14 @@ export function useReliableQuery<T>(
                 retryable: true,
               });
 
-        hasErrorRef.current = true;
+        // Clear protected stale data immediately on authentication/authorization failure
+        if (normalized.isAuthError || normalized.status === 403) {
+          hasDataRef.current = false;
+          setData(null);
+          setLastUpdatedAt(null);
+        }
+
+        hasRetryableErrorRef.current = normalized.retryable;
         setError(normalized);
       } finally {
         if (!controller.signal.aborted) {
@@ -412,7 +419,7 @@ export function useReliableQuery<T>(
       .then((result) => {
         if (controller.signal.aborted) return;
         hasDataRef.current = true;
-        hasErrorRef.current = false;
+        hasRetryableErrorRef.current = false;
         setData(result);
         setError(null);
         setLastUpdatedAt(new Date());
@@ -428,7 +435,12 @@ export function useReliableQuery<T>(
                 code: "UNKNOWN_ERROR",
                 retryable: true,
               });
-        hasErrorRef.current = true;
+        if (normalized.isAuthError || normalized.status === 403) {
+          hasDataRef.current = false;
+          setData(null);
+          setLastUpdatedAt(null);
+        }
+        hasRetryableErrorRef.current = normalized.retryable;
         setError(normalized);
       })
       .finally(() => {
@@ -449,7 +461,7 @@ export function useReliableQuery<T>(
   useEffect(() => {
     if (!enabled || !url) return;
     const handleOnline = () => {
-      if (hasErrorRef.current) {
+      if (hasRetryableErrorRef.current) {
         void runFetch({ forceFresh: true });
       }
     };

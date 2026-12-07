@@ -52,7 +52,7 @@ export async function GET() {
           prisma.trainingCategoryConfig.findMany({ orderBy: { sortOrder: "asc" } }),
           prisma.course.findMany({ orderBy: { feeAmount: "asc" } }),
         ]),
-      { maxRetries: 2, baseDelayMs: 150, label: "adminSettings.get" }
+      { maxRetries: 1, baseDelayMs: 120, label: "adminSettings.get" }
     );
     return NextResponse.json({ settings, categories, courses });
   } catch (err) {

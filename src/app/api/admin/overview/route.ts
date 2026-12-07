@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-utils";
 import { getCachedValue, setCachedValue } from "@/lib/server-cache";
 
-const OVERVIEW_CACHE_TTL_MS = 12_000;
+const OVERVIEW_CACHE_TTL_MS = 5_000;
 
 interface ConsolidatedStatsRow {
   total_students: bigint | number;
@@ -168,7 +168,7 @@ export async function GET(req: Request) {
             (SELECT COUNT(*) FROM "Notification" WHERE "userId" = ${session.userId} AND "isRead" = false) AS unread_notifications_count,
             (SELECT value FROM "SchoolSetting" WHERE key = 'h_practice_capacity' LIMIT 1) AS h_practice_capacity
         `,
-      { maxRetries: 2, baseDelayMs: 150, label: "adminOverview.stats" }
+      { maxRetries: 1, baseDelayMs: 120, label: "adminOverview.stats" }
     );
 
     const row = statsRows[0];
@@ -214,7 +214,7 @@ export async function GET(req: Request) {
             ORDER BY u."fullName" ASC
             LIMIT 8
           `,
-        { maxRetries: 1, baseDelayMs: 120, label: "adminOverview.instructors" }
+        { maxRetries: 0, baseDelayMs: 120, label: "adminOverview.instructors" }
       ),
       withDbRetry(
         () =>
@@ -245,7 +245,7 @@ export async function GET(req: Request) {
             ORDER BY sp."registrationDate" DESC
             LIMIT 5
           `,
-        { maxRetries: 1, baseDelayMs: 120, label: "adminOverview.registrations" }
+        { maxRetries: 0, baseDelayMs: 120, label: "adminOverview.registrations" }
       ),
       withDbRetry(
         () =>
@@ -271,7 +271,7 @@ export async function GET(req: Request) {
             ORDER BY al."createdAt" DESC
             LIMIT 6
           `,
-        { maxRetries: 1, baseDelayMs: 120, label: "adminOverview.activities" }
+        { maxRetries: 0, baseDelayMs: 120, label: "adminOverview.activities" }
       ),
       withDbRetry(
         () =>
@@ -289,7 +289,7 @@ export async function GET(req: Request) {
               createdAt: true,
             },
           }),
-        { maxRetries: 1, baseDelayMs: 120, label: "adminOverview.notifications" }
+        { maxRetries: 0, baseDelayMs: 120, label: "adminOverview.notifications" }
       ),
       withDbRetry(
         () =>
@@ -333,7 +333,7 @@ export async function GET(req: Request) {
             ORDER BY b."scheduledDate" ASC, b."startTime" ASC
             LIMIT 6
           `,
-        { maxRetries: 1, baseDelayMs: 120, label: "adminOverview.upcomingSessions" }
+        { maxRetries: 0, baseDelayMs: 120, label: "adminOverview.upcomingSessions" }
       ),
     ]);
 

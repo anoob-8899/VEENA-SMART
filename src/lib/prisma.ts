@@ -220,7 +220,7 @@ export async function withDbRetry<T>(
   operation: () => Promise<T>,
   options?: { maxRetries?: number; baseDelayMs?: number; label?: string }
 ): Promise<T> {
-  const maxRetries = Math.min(Math.max(options?.maxRetries ?? 2, 0), 3);
+  const maxRetries = Math.min(Math.max(options?.maxRetries ?? 1, 0), 2);
   const baseDelayMs = options?.baseDelayMs ?? 150;
   let lastError: unknown;
 
